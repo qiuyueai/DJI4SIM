@@ -6,6 +6,9 @@
 | --- | --- |
 | 维护者 | 云桥信息技术工作室 |
 | 支持平台 | Windows 10/11 x64、Linux x86_64、macOS Apple Silicon |
+| 服务端版本 | 0.4.0（Cloud 服务端） |
+| 设备代理版本 | 0.4.0（Agent） |
+| 客户端版本 | 0.4.0（本机控制端） |
 | 云端协议版本 | 0.4.0（设备签名身份 + 全自动接管命令） |
 | 许可证 | PolyForm Noncommercial License 1.0.0 |
 | 项目状态 | 开发中；生产部署前请阅读 [已知问题与缺陷](docs/KNOWN-ISSUES.md) |
