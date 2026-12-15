@@ -1,0 +1,14 @@
+{
+  "server_url": "https://dji4sim.example.com",
+  "agent_token": "REPLACE_WITH_SERVER_AGENT_TOKEN",
+  "device_id": "dji-device-001",
+  "device_name": "DJI 4G module host",
+  "local_base_url": "http://127.0.0.1:7575",
+  "poll_interval_seconds": 5,
+  "telemetry_interval_seconds": 30,
+  "request_timeout_seconds": 30,
+  "license_file": "/var/lib/dji4sim/license.json",
+  "agent_key_file": "/var/lib/dji4sim/agent.key",
+  "license_recheck_seconds": 30,
+  "log_file": "/var/lib/dji4sim/agent.log"
+}

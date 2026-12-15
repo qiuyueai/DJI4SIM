@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="author" content="云桥信息技术工作室">
+  <title>DJI4SIM Cloud</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <strong>DJI4SIM <span>Cloud</span></strong>
+        <small>远程 4G 管理控制台 · 云桥信息技术工作室</small>
+      </div>
+    </div>
+    <div id="session-bar" class="session-bar" hidden>
+      <span id="session-user"></span>
+      <button id="logout-btn" class="btn ghost small" type="button">退出</button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <section id="boot-view" class="boot-view">
+      <p class="muted">正在检查登录状态...</p>
+    </section>
+
+    <section id="login-view" class="login-wrap" hidden>
+      <div class="login-card">
+        <p class="eyebrow">CLOUD MANAGEMENT</p>
+        <h1>登录管理控制台</h1>
+        <p class="muted">使用管理员账号管理已接入的 4G 模块设备。由云桥信息技术工作室开发。</p>
+        <form id="login-form">
+          <label>
+            <span>用户名</span>
+            <input id="login-user" name="username" autocomplete="username" value="admin" required>
+          </label>
+          <label>
+            <span>密码</span>
+            <input id="login-pass" name="password" type="password" autocomplete="current-password" required>
+          </label>
+          <button id="login-submit" class="btn primary" type="submit">登录</button>
+        </form>
+        <p id="login-error" class="form-error" hidden></p>
+      </div>
+    </section>
+
+    <section id="dashboard" class="dashboard" hidden>
+      <div class="dashboard-head">
+        <div>
+          <p class="eyebrow">FLEET</p>
+          <h1>设备</h1>
+        </div>
+        <div class="dashboard-actions">
+          <span id="refresh-state" class="muted"></span>
+          <button id="refresh-btn" class="btn secondary small" type="button">刷新</button>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <aside class="device-panel">
+          <div id="device-list" class="device-list"></div>
+          <p id="no-device" class="empty" hidden>还没有设备上报</p>
+        </aside>
+
+        <section id="device-view" class="device-view" hidden>
+          <div id="device-header" class="device-header"></div>
+          <div id="health-note" class="inline-note" hidden></div>
+          <div id="stat-grid" class="stat-grid"></div>
+
+          <section class="card quick-card" aria-label="快捷接管">
+            <div class="card-head">
+              <h2>快捷接管</h2>
+              <span class="muted">一键切换，状态自动刷新</span>
+            </div>
+            <div class="quick-list">
+              <div class="quick-row">
+                <span class="quick-icon quick-icon-takeover" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 5 13h6l-1 9 8-11h-6l1-9Z"/></svg></span>
+                <div class="quick-copy">
+                  <strong>全自动接管模式</strong>
+                  <small id="takeover-detail">开启后自动切换 4G 自动模式，并保持已配置的 TUN 代理运行。</small>
+                </div>
+                <span id="takeover-state" class="state-pill tone-muted">未上报</span>
+                <button id="takeover-toggle" class="ios-switch" type="button" role="switch" aria-checked="false" aria-label="全自动接管模式" disabled><span class="ios-switch-knob" aria-hidden="true"></span></button>
+              </div>
+              <div class="quick-row">
+                <span class="quick-icon quick-icon-proxy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 2.8 7.8 7 10 4.2-2.2 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                <div class="quick-copy">
+                  <strong>Clash 源头代理</strong>
+                  <small id="proxy-quick-detail">使用设备端已上传的 Clash/mihomo 配置。</small>
+                </div>
+                <span id="proxy-quick-state" class="state-pill tone-muted">未上报</span>
+                <button id="proxy-toggle" class="ios-switch" type="button" role="switch" aria-checked="false" aria-label="Clash 源头代理" disabled><span class="ios-switch-knob" aria-hidden="true"></span></button>
+              </div>
+            </div>
+            <div id="takeover-steps" class="takeover-steps" hidden></div>
+            <p class="quick-note">全自动接管开启时会阻止手动切到短信模式或停止 TUN 代理；关闭接管不会自动恢复 USB 模式或停止已有代理。</p>
+          </section>
+
+          <section class="card device-info-card">
+            <div class="card-head">
+              <h2>设备信息</h2>
+              <span id="device-info-updated" class="muted"></span>
+            </div>
+            <div id="device-info-grid" class="stat-grid"></div>
+          </section>
+
+          <div class="split">
+            <section class="card">
+              <div class="card-head">
+                <h2>短信</h2>
+                <span id="sms-count" class="muted"></span>
+              </div>
+              <div id="sms-list" class="sms-list"></div>
+              <p id="sms-empty" class="empty" hidden>当前没有缓存的短信</p>
+            </section>
+
+            <section class="card">
+              <h2>远程操作</h2>
+              <p class="hint">操作会先排队，设备端代理轮询后执行；结果会出现在下方命令记录中。全自动接管和 Clash 代理请使用上方“快捷接管”开关。</p>
+              <div id="action-grid" class="action-grid"></div>
+
+              <form id="sms-form" class="remote-form">
+                <h3>发送短信</h3>
+                <div class="form-row">
+                  <input id="sms-phone" type="tel" placeholder="接收号码" autocomplete="tel" required>
+                  <input id="sms-message" type="text" placeholder="短信内容" maxlength="1000" required>
+                </div>
+                <button id="sms-submit" class="btn secondary small" type="submit">发送</button>
+              </form>
+
+              <form id="at-form" class="remote-form">
+                <h3>AT 命令</h3>
+                <div class="form-row">
+                  <input id="at-command" type="text" placeholder="AT+CSQ" maxlength="512" required>
+                  <button id="at-submit" class="btn secondary small" type="submit">执行</button>
+                </div>
+              </form>
+
+              <form id="remote-call-form" class="remote-form">
+                <h3>电话</h3>
+                <div class="form-row">
+                  <input id="remote-call-number" type="tel" placeholder="被叫号码，例如 13800138000" autocomplete="tel" required>
+                  <button id="remote-call-dial" class="btn secondary small" type="submit">拨打</button>
+                </div>
+                <div class="button-row">
+                  <button id="remote-call-answer" class="btn secondary small" type="button">接听</button>
+                  <button id="remote-call-hangup" class="btn secondary small" type="button">挂断</button>
+                  <button id="remote-call-refresh" class="btn ghost small" type="button">刷新状态</button>
+                </div>
+                <p class="hint">只提供呼叫控制；当前 QDC507 原厂固件没有双向语音音频。</p>
+              </form>
+
+              <form id="remote-esim-form" class="remote-form">
+                <h3>eSIM / 卡片</h3>
+                <p class="hint">需要兼容的实体 eUICC。先读取列表，确认 ICCID 后再执行删除。</p>
+                <div class="form-row">
+                  <input id="remote-esim-smdp" type="text" placeholder="SM-DP+ 地址" maxlength="255" required>
+                  <input id="remote-esim-imei" type="text" inputmode="numeric" maxlength="15" placeholder="模块 IMEI（15 位）" required>
+                </div>
+                <div class="form-row">
+                  <input id="remote-esim-matching-id" type="text" placeholder="Matching ID（可选）" maxlength="255">
+                  <input id="remote-esim-confirmation-code" type="text" placeholder="确认码（可选）" maxlength="255">
+                </div>
+                <div class="form-row">
+                  <input id="remote-esim-aid" type="text" placeholder="目标 eUICC AID（可选）" maxlength="64">
+                  <button id="remote-esim-refresh" class="btn secondary small" type="button">读取 eSIM</button>
+                </div>
+                <button id="remote-esim-download" class="btn secondary small" type="submit">下载 / 添加 Profile</button>
+                <div id="esim-profiles" class="esim-profiles"></div>
+              </form>
+
+              <form id="remote-esim-delete-form" class="remote-form">
+                <h3>删除 eSIM Profile</h3>
+                <div class="form-row">
+                  <input id="remote-esim-delete-iccid" type="text" placeholder="Profile ICCID" maxlength="64" required>
+                  <input id="remote-esim-delete-aid" type="text" placeholder="AID（可选）" maxlength="64">
+                  <button id="remote-esim-delete" class="btn danger small" type="submit">删除</button>
+                </div>
+                <p class="hint">删除通常不可撤销；ICCID 可从上方 Profile 列表或命令输出中获取。</p>
+              </form>
+            </section>
+          </div>
+
+          <section class="card">
+            <div class="card-head">
+              <h2>命令记录</h2>
+              <span class="muted">最近命令</span>
+            </div>
+            <div id="command-list" class="command-list"></div>
+            <p id="commands-empty" class="empty" hidden>还没有命令记录</p>
+          </section>
+
+          <details class="card raw-card">
+            <summary>原始遥测</summary>
+            <pre id="raw-telemetry"></pre>
+          </details>
+        </section>
+
+        <section id="no-device-selected" class="no-device-selected">
+          <p class="empty">选择左侧设备查看状态</p>
+        </section>
+      </div>
+
+      <section class="card license-card">
+        <div class="card-head">
+          <h2>设备授权</h2>
+          <span id="license-count" class="muted"></span>
+        </div>
+        <p class="hint">设备开机后必须和云端握手成功才开放全部功能；未授权或握手失败的设备只保留上网功能。授权按设备码（优先使用模块 IMEI）。</p>
+        <form id="license-form" class="license-form">
+          <input id="license-code" placeholder="设备码 / IMEI" autocomplete="off" required>
+          <input id="license-label" placeholder="备注名称（可选）" autocomplete="off">
+          <input id="license-expires" type="date" aria-label="到期日期（可选）">
+          <label class="license-check"><input id="license-enabled" type="checkbox" checked> 启用</label>
+          <button id="license-save" class="btn primary small" type="submit">保存授权</button>
+          <button id="license-fill-current" class="btn ghost small" type="button">填入当前设备</button>
+          <button id="license-clear" class="btn ghost small" type="button">清空</button>
+        </form>
+        <p id="license-form-error" class="form-error" hidden></p>
+        <div id="license-list" class="license-list"></div>
+        <p id="license-empty" class="empty" hidden>还没有授权记录</p>
+      </section>
+    </section>
+  </main>
+
+  <footer class="app-footer">DJI4SIM Cloud · © 2026 云桥信息技术工作室</footer>
+  <div id="toast" class="toast" hidden></div>
+  <noscript><p class="noscript">需要启用 JavaScript 才能使用云管理控制台。</p></noscript>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

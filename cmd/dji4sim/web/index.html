@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="author" content="云桥信息技术工作室">
+  <title>DJI4SIM for Windows</title>
+  <script>
+    try {
+      const theme = localStorage.getItem("dji4sim-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-block">
+      <div class="brand-line"><span class="brand-mark" aria-hidden="true"></span><span class="eyebrow">DJI 4G MODULE</span></div>
+      <h1>DJI4SIM <span>Windows</span></h1>
+      <p class="developer-credit">云桥信息技术工作室 开发</p>
+      <p id="device-summary">正在连接大疆 4G 模块</p>
+    </div>
+    <div class="header-actions">
+      <div class="theme-switch" role="group" aria-label="网页外观">
+        <button class="theme-option" type="button" data-theme-option="light" aria-pressed="false">浅色</button>
+        <button class="theme-option" type="button" data-theme-option="dark" aria-pressed="false">深色</button>
+        <button class="theme-option" type="button" data-theme-option="auto" aria-pressed="true">自动</button>
+      </div>
+      <button id="workmode-sms" class="secondary compact" type="button">短信模式</button>
+      <button id="workmode-auto" class="secondary compact" type="button">自动模式</button>
+      <button id="refresh" class="compact icon-button" title="刷新状态" aria-label="刷新状态">↻</button>
+    </div>
+  </header>
+
+  <div id="license-banner" class="license-banner" hidden>
+    <strong>未授权</strong>
+    <span id="license-banner-text">正在检查设备授权状态...</span>
+  </div>
+
+  <div id="call-banner" class="call-banner" hidden>
+    <strong id="call-banner-title">来电</strong>
+    <span id="call-banner-text"></span>
+    <button id="call-banner-answer" type="button">接听</button>
+    <button id="call-banner-hangup" class="secondary" type="button">挂断</button>
+  </div>
+
+  <main class="app-main">
+    <section class="overview" aria-label="设备状态">
+      <div class="overview-heading"><span>模块概览</span><small>本地 USB 控制</small></div>
+      <div class="status-grid">
+      <div><span>运营商</span><strong id="operator">--</strong></div>
+      <div><span>信号</span><strong id="signal">--</strong></div>
+      <div><span>网络</span><strong id="network-mode">--</strong></div>
+      <div><span>SIM</span><strong id="sim">--</strong></div>
+      <div><span>本机号码</span><strong id="phone-number">--</strong></div>
+      <div><span>工作模式</span><strong id="work-mode">--</strong></div>
+      <div><span>当前下载</span><strong id="traffic-rx-rate">--</strong></div>
+      <div><span>当前上传</span><strong id="traffic-tx-rate">--</strong></div>
+      <div><span>本次下载流量</span><strong id="traffic-session-rx">--</strong></div>
+      <div><span>本次上传流量</span><strong id="traffic-session-tx">--</strong></div>
+      <div><span>本次总流量</span><strong id="traffic-session-total">--</strong></div>
+      </div>
+    </section>
+    <section id="hardware-details" class="hardware-details" hidden></section>
+    <p id="workmode-status" class="inline-status" hidden></p>
+
+    <nav class="task-nav" aria-label="功能导航" role="tablist">
+      <button class="tab active" data-view="sms" role="tab" aria-selected="true" aria-controls="sms">
+        <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 9h8M8 12.5h5"/></svg></span>
+        <span class="tab-title">短信</span><small>收件箱</small>
+      </button>
+      <button class="tab" data-view="calls" role="tab" aria-selected="false" aria-controls="calls">
+        <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.6 3.8 9 6.2c.5.5.6 1.2.2 1.8L8 9.9c1.1 2.3 2.8 4 5.1 5.1l1.9-1.2c.6-.4 1.3-.3 1.8.2l2.4 2.4c.5.5.5 1.3 0 1.8l-1.4 1.4c-.7.7-1.7 1-2.7.7C9.6 19.2 4.8 14.4 3.7 8.4c-.3-1 0-2 .7-2.7l1.4-1.4c.5-.5 1.3-.5 1.8 0Z"/></svg></span>
+        <span class="tab-title">电话</span><small>拨号/接听</small>
+      </button>
+      <button class="tab" data-view="esim" role="tab" aria-selected="false" aria-controls="esim">
+        <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="3"/><path d="M8 6v12M5.5 10h5M16 9h1.5M16 14h1.5"/></svg></span>
+        <span class="tab-title">eSIM/卡片</span><small>添加/删除</small>
+      </button>
+      <button class="tab" data-view="network" role="tab" aria-selected="false" aria-controls="network">
+        <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.2 3.8 5 3.8 8s-1.3 5.8-3.8 8c-2.5-2.2-3.8-5-3.8-8S9.5 6.2 12 4Z"/></svg></span>
+        <span class="tab-title">网络</span><small>4G USB</small>
+      </button>
+      <button class="tab" data-view="device" role="tab" aria-selected="false" aria-controls="device">
+        <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h14M5 17h14"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>
+        <span class="tab-title">设备</span><small>状态/代理</small>
+      </button>
+      <button class="tab" data-view="at" role="tab" aria-selected="false" aria-controls="at">
+        <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="m8 10 2.5 2L8 14M13 14h4"/></svg></span>
+        <span class="tab-title">AT 调试</span><small>诊断</small>
+      </button>
+    </nav>
+
+    <section id="sms" class="view active">
+      <div class="view-intro"><div><span class="section-kicker">SIM MESSAGES</span><h2>短信收件箱</h2></div><p>自动接收当前 SIM 的新短信，并可读取模块短信存储。</p></div>
+      <form id="send-form" class="toolbar">
+        <input id="phone" type="tel" placeholder="接收号码" autocomplete="tel" required>
+        <input id="message" type="text" placeholder="短信内容" maxlength="1000" required>
+        <button type="submit">发送</button>
+      </form>
+      <div class="section-heading">
+        <h2>收件箱</h2>
+        <div class="heading-actions">
+          <button id="clear-module-sms" class="secondary danger" type="button">清空模块旧短信</button>
+          <button id="refresh-sms" class="secondary" type="button">读取短信</button>
+        </div>
+      </div>
+      <p id="sms-status" class="inline-status">尚未读取短信</p>
+      <div id="sms-list" class="list empty">暂无短信</div>
+    </section>
+
+    <section id="calls" class="view">
+      <div class="view-intro"><div><span class="section-kicker">VOICE CALLS</span><h2>电话</h2></div><p>查看通话状态、拨打电话或接听来电。</p></div>
+      <div class="section-heading">
+        <h2>拨号</h2>
+        <div class="heading-actions">
+          <button id="refresh-calls" class="secondary" type="button">刷新通话状态</button>
+        </div>
+      </div>
+      <form id="call-form" class="toolbar call-toolbar">
+        <input id="call-number" type="tel" placeholder="手机号码，例如 13800138000" autocomplete="tel">
+        <button id="call-dial" type="submit">拨打</button>
+        <button id="call-answer" class="secondary" type="button" disabled>接听</button>
+        <button id="call-hangup" class="secondary danger" type="button" disabled>挂断</button>
+      </form>
+      <p id="call-status" class="inline-status">正在读取通话状态...</p>
+      <div id="call-list" class="list empty">当前无通话</div>
+      <p class="inline-status">当前版本支持呼叫控制；QDC507 原厂固件的语音音频出口需要额外的 UAC/ADB 运行时才能双向通话。</p>
+    </section>
+
+    <section id="esim" class="view">
+      <div class="view-intro"><div><span class="section-kicker">EUICC MANAGER</span><h2>eSIM / 卡片</h2></div><p>管理卡内 Profile，并核对模块实际接管状态。</p></div>
+      <div class="section-heading">
+        <h2>eSIM Profile</h2>
+        <button id="refresh-esim" class="secondary">刷新</button>
+      </div>
+      <p id="esim-status" class="inline-status">仅在 SIM 卡槽中插入 eUICC/eSIM 卡片时可添加或删除 Profile；普通实体 SIM 不显示该功能。</p>
+      <details id="esim-download-section" class="fold-panel esim-download">
+        <summary><span>添加 / 下载 eSIM Profile</span><small>SM-DP+ 激活信息</small></summary>
+        <form id="esim-download-form" class="esim-download-grid">
+          <input id="esim-smdp" placeholder="SM-DP+ 地址" required>
+          <input id="esim-matching-id" placeholder="Matching ID（可选）">
+          <input id="esim-confirmation-code" placeholder="确认码（可选）">
+          <input id="esim-imei" inputmode="numeric" maxlength="15" placeholder="模块 IMEI（必填）" required>
+          <input id="esim-aid" placeholder="目标 eUICC AID（可选）">
+          <button type="submit">开始下载</button>
+        </form>
+        <p id="esim-download-status" class="inline-status">填写运营商提供的激活信息后才会执行下载。</p>
+      </details>
+
+      <details id="esim-profile-panel" class="profile-panel" open>
+        <summary class="profile-panel-heading"><span class="profile-panel-title"><span class="section-kicker">INSTALLED PROFILES</span><strong>已安装的 Profile</strong></span><small>启用、改名或删除卡内 Profile。</small></summary>
+        <div class="profile-panel-content">
+        <details class="fold-panel">
+          <summary><span>卡片概览</span><small>卡类型、固件、EID</small></summary>
+          <div id="esim-chip" class="diagnostic-grid" hidden></div>
+        </details>
+        <details id="esim-runtime-section" class="fold-panel" hidden>
+          <summary><span>当前 Profile 运行状态</span><small>自动刷新</small></summary>
+          <div id="esim-runtime" class="diagnostic-grid"></div>
+        </details>
+        <details id="esim-phonebook-section" class="fold-panel" hidden>
+          <summary><span>卡片通讯录兼容性</span><small>只读检测</small></summary>
+          <div class="phonebook-probe">
+            <p id="esim-phonebook-status" class="inline-status">检测当前 Profile 是否支持卡内通讯录；不会写入联系人。</p>
+            <button id="probe-esim-phonebook" class="secondary compact" type="button">检测当前卡片</button>
+            <div id="esim-phonebook-result" class="phonebook-result" hidden></div>
+          </div>
+        </details>
+        <div id="esim-list" class="list empty">尚未读取 eUICC/eSIM 卡片</div>
+        </div>
+      </details>
+    </section>
+
+    <section id="network" class="view">
+      <div class="view-intro"><div><span class="section-kicker">USB NETWORK</span><h2>网络诊断</h2></div><p>检查蜂窝注册、USB 网卡与默认出口。</p></div>
+      <div class="section-heading">
+        <h2>网络诊断</h2>
+        <button id="refresh-network" class="secondary" type="button">刷新</button>
+      </div>
+      <p id="network-status" class="inline-status">尚未读取网络状态</p>
+      <div id="network-grid" class="diagnostic-grid"></div>
+      <h2 class="subheading">连通性检测</h2>
+      <div class="control-panel">
+        <button id="check-4g-route" class="secondary" type="button">检测 4G 出口</button>
+        <button id="check-proxy-route" class="secondary" type="button">检测代理</button>
+      </div>
+      <div id="network-checks" class="list empty">尚未检测</div>
+      <h2 class="subheading">USB 网卡模式</h2>
+      <div class="control-panel">
+        <button id="usbnet-mode-0" class="secondary" type="button">模式 0 · 短信/管理</button>
+        <button id="usbnet-mode-1" class="secondary" type="button">模式 1 · 自动（短信+4G）</button>
+        <button id="usbnet-mode-2" class="secondary" type="button">模式 2 · 实验</button>
+        <button id="usbnet-mode-3" class="secondary" type="button">模式 3 · 实验</button>
+        <button id="reboot-module" class="secondary danger" type="button">重启模块</button>
+      </div>
+      <p class="inline-status">模式 0 保留短信/AT 管理；模式 1 为自动模式，短信和 4G 上网同时可用。切换后 USB 会重新枚举，守护进程会自动恢复。</p>
+      <h2 class="subheading">网络接口</h2>
+      <div id="network-interfaces" class="list empty">尚未读取接口</div>
+    </section>
+
+    <section id="device" class="view">
+      <div class="view-intro"><div><span class="section-kicker">DEVICE &amp; SYSTEM</span><h2>设备状态与信息</h2></div><p>查看主机、模块、网络接口、Clash 代理和 Wi-Fi 能力。</p></div>
+      <section class="quick-panel" aria-label="快捷接管">
+        <article class="quick-row" id="takeover-row">
+          <span class="quick-icon quick-icon-takeover" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 5 13h6l-1 9 8-11h-6l1-9Z"/></svg></span>
+          <div class="quick-copy">
+            <div class="quick-title-line"><strong>全自动接管模式</strong><span id="takeover-state" class="state-pill">已关闭</span></div>
+            <p id="takeover-detail">开启后自动切到 4G 自动模式，并保持已配置的 TUN 代理运行。</p>
+          </div>
+          <button id="takeover-toggle" class="ios-switch" type="button" role="switch" aria-checked="false" aria-label="全自动接管模式" disabled><span class="ios-switch-knob" aria-hidden="true"></span></button>
+        </article>
+        <article class="quick-row" id="proxy-row">
+          <span class="quick-icon quick-icon-proxy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 2.8 7.8 7 10 4.2-2.2 7-5.5 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+          <div class="quick-copy">
+            <div class="quick-title-line"><strong>Clash 源头代理</strong><span id="proxy-state" class="state-pill">已停止</span></div>
+            <p id="proxy-toggle-detail">使用已上传的 Clash/mihomo 配置；TUN 开启时接管主机流量。</p>
+          </div>
+          <button id="proxy-toggle" class="ios-switch" type="button" role="switch" aria-checked="false" aria-label="Clash 源头代理" disabled><span class="ios-switch-knob" aria-hidden="true"></span></button>
+        </article>
+        <div id="takeover-steps" class="takeover-steps" hidden></div>
+        <p class="quick-note">全自动接管开启时会锁定手动 USB 模式和 TUN 代理停止；关闭接管不会自动切回或停止已有网络状态。</p>
+      </section>
+      <div class="section-heading">
+        <h2>系统与模块</h2>
+        <button id="refresh-device" class="secondary" type="button">刷新</button>
+      </div>
+      <p id="device-info-status" class="inline-status" aria-live="polite">尚未读取设备信息</p>
+      <div id="host-info-grid" class="diagnostic-grid"></div>
+      <h2 class="subheading">模块信息</h2>
+      <div id="module-info-grid" class="diagnostic-grid"></div>
+      <h2 class="subheading">主机网络接口</h2>
+      <div id="host-interfaces" class="list empty">尚未读取接口</div>
+
+      <h2 class="subheading">Clash 源头代理</h2>
+      <p id="proxy-status" class="inline-status" aria-live="polite">尚未读取代理状态</p>
+      <div id="proxy-info-grid" class="diagnostic-grid"></div>
+      <div class="control-panel">
+        <button id="proxy-refresh" class="secondary" type="button">刷新代理</button>
+      </div>
+      <form id="proxy-config-form" class="toolbar">
+        <input id="proxy-config-file" type="file" accept=".yaml,.yml,text/yaml,application/x-yaml" required>
+        <button id="proxy-config-submit" type="submit">上传 Clash 配置</button>
+      </form>
+      <p class="inline-status">Clash 仅监听环回地址；配置中使用 TUN 时才能接管主机全部流量。配置与核心路径会在上传后显示。</p>
+      <pre id="proxy-log" class="at-output">尚无代理日志</pre>
+
+      <h2 class="subheading">Wi-Fi / AP</h2>
+      <p id="wifi-status" class="inline-status">尚未探测 Wi-Fi 能力</p>
+      <div id="wifi-info-grid" class="diagnostic-grid"></div>
+      <div class="control-panel">
+        <button id="wifi-probe" class="secondary" type="button">探测 Wi-Fi</button>
+        <button id="wifi-ap" class="secondary" type="button">尝试开启 AP</button>
+      </div>
+      <pre id="wifi-ap-output" class="at-output" hidden></pre>
+    </section>
+
+    <section id="at" class="view">
+      <div class="view-intro"><div><span class="section-kicker">ADVANCED DIAGNOSTICS</span><h2>AT 调试</h2></div><p>直接向模块发送 AT 指令。</p></div>
+      <form id="at-form" class="toolbar">
+        <input id="at-command" type="text" value="AT+CSQ" spellcheck="false" required>
+        <button type="submit">执行</button>
+      </form>
+      <pre id="at-output">等待命令</pre>
+    </section>
+  </main>
+
+  <footer class="app-footer">DJI4SIM Windows · © 2026 云桥信息技术工作室</footer>
+
+  <div id="app-modal" class="modal-backdrop" hidden>
+    <form id="modal-form" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-heading">
+        <h2 id="modal-title">确认操作</h2>
+        <button id="modal-close" class="secondary modal-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <p id="modal-message" class="modal-message" hidden></p>
+      <div id="modal-fields" class="modal-fields"></div>
+      <div class="modal-actions">
+        <button id="modal-cancel" class="secondary" type="button">取消</button>
+        <button id="modal-confirm" type="submit">确定</button>
+      </div>
+    </form>
+  </div>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

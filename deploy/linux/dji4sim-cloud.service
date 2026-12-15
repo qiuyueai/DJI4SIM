@@ -1,0 +1,29 @@
+[Unit]
+Description=DJI4SIM Cloud server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dji4sim
+Group=dji4sim
+ExecStart=/usr/local/bin/dji4sim-cloud serve -config /etc/dji4sim-cloud/server.json
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+PrivateDevices=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictRealtime=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadWritePaths=/var/lib/dji4sim-cloud
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,39 @@
+.DS_Store
+._*
+
+# Build outputs
+/dist/
+/bin/
+*.test
+*.out
+
+# Local runtime data and logs
+*.log
+*.pid
+
+# Deployment credentials and runtime state
+/server.json
+/agent.json
+/bootstrap.json
+/state.json
+/license.json
+/license-public.key
+agent.key
+*.agent.key
+/deploy/clash/config.yaml
+auto-takeover.json
+*.local.json
+*.p12
+*.pfx
+*.p8
+/deploy/secrets/
+/data/
+/config/
+
+# Editor files
+.idea/
+.vscode/
+*.swp
+
+# Frontend dependencies are not used by the native DJI4SIM page
+node_modules/
