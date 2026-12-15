@@ -238,6 +238,7 @@ deviceDetail.PhoneNumber
 7. 检查本机 `/api/device-info`、`/api/auto-takeover`、`/api/proxy/status`、`/api/wifi/status`，以及代理开关和接管开关的失败/冲突路径；
 8. 在隔离主机上用真实订阅验证 Clash TUN 外部节点和云端连通性（TUN auto-route + DIRECT 已实测）；在模块支持 `AT+QWIFICFG` 或宿主有 Wi-Fi 网卡的硬件上验证 AP；
 9. 更新 `dist/deploy`、`DJI4SIM-public-source.zip`、`DJI4SIM-Cloud-VPS-public.zip`、`DJI4SIM-Windows-public.zip`。
+10. 在 GitHub Release 中明确列出**服务端版本、设备代理版本、客户端版本和云端协议版本**，并分别上传服务端包和客户端包。
 
 发布前不要带上 `bootstrap.json`、`server.json`、`agent.json`、`agent.key`、`state.json`、Clash 配置/订阅或真实 `license_private_key`。
 
