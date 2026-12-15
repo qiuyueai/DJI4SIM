@@ -1,0 +1,39 @@
+name: Publish public source
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check archive
+        id: check
+        run: |
+          if [ -f DJI4SIM-public-source.zip ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Unpack and commit source
+        if: steps.check.outputs.exists == 'true'
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/dji4sim-src
+          mkdir -p /tmp/dji4sim-src
+          unzip -q DJI4SIM-public-source.zip -d /tmp/dji4sim-src
+          cp -a /tmp/dji4sim-src/. .
+          rm -f DJI4SIM-public-source.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Publish DJI4SIM 0.4.0 public source"
+          git push
