@@ -3,8 +3,8 @@ package main
 import "testing"
 
 func TestParseUSBATIMEI(t *testing.T) {
-	resp := "AT+CGSN\r\n860000000000001\r\nOK"
-	if got := parseUSBATIMEI(resp); got != "860000000000001" {
+	resp := "AT+CGSN\r\n863212061362866\r\nOK"
+	if got := parseUSBATIMEI(resp); got != "863212061362866" {
 		t.Fatalf("parseUSBATIMEI() = %q, want IMEI from QDC507 response", got)
 	}
 	if got := parseUSBATIMEI("AT+CGSN\r\nERROR"); got != "" {

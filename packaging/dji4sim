@@ -17,6 +17,7 @@ DATA_DIR="${HOME}/Library/Application Support/DJI4SIM"
 LOG_DIR="${HOME}/Library/Logs/DJI4SIM"
 PID_FILE="${DATA_DIR}/dji4sim.pid"
 LOG_FILE="${LOG_DIR}/dji4sim.log"
+SYSTEM_PLIST="/Library/LaunchDaemons/com.dji4sim.client.plist"
 
 usage() {
   cat <<'EOF'
@@ -64,6 +65,10 @@ open_page() {
   }
 }
 
+system_service_managed() {
+  [ "$(id -u)" -ne 0 ] && [ -f "${SYSTEM_PLIST}" ]
+}
+
 start_service() {
   mode=${1:-}
   if [ ! -x "${BINARY}" ]; then
@@ -72,6 +77,16 @@ start_service() {
   fi
   if [ "$(uname -m)" != "arm64" ]; then
     printf '当前发行包仅支持 Apple Silicon（M 系列芯片）。\n' >&2
+    exit 1
+  fi
+  if system_service_managed; then
+    if /usr/bin/curl -fsS --max-time 1 "${URL}/" >/dev/null 2>&1; then
+      printf 'DJI4SIM 正以系统特权服务运行，正在打开管理网页。\n'
+      open_page
+      exit 0
+    fi
+    printf 'DJI4SIM 由系统特权服务托管，但当前未运行。\n' >&2
+    printf '请使用：sudo launchctl kickstart -k system/com.dji4sim.client\n' >&2
     exit 1
   fi
 
@@ -145,6 +160,11 @@ start_service() {
 }
 
 stop_service() {
+  if system_service_managed; then
+    printf 'DJI4SIM 正以系统特权服务运行，停止需要管理员权限：\n' >&2
+    printf '  sudo launchctl bootout system/com.dji4sim.client\n' >&2
+    exit 1
+  fi
   clean_stale_pid
   if ! is_running; then
     printf 'DJI4SIM 当前没有运行。\n'
@@ -166,6 +186,16 @@ stop_service() {
 }
 
 show_status() {
+  if system_service_managed; then
+    if /usr/bin/curl -fsS --max-time 1 "${URL}/" >/dev/null 2>&1; then
+      printf 'DJI4SIM 正在运行（系统特权服务，TUN 可用）\n'
+      printf '管理网页：%s\n' "${URL}"
+      return 0
+    fi
+    printf 'DJI4SIM 由系统特权服务托管，当前未运行。\n'
+    printf '启动：sudo launchctl kickstart -k system/com.dji4sim.client\n'
+    return 0
+  fi
   clean_stale_pid
   if is_running; then
     printf 'DJI4SIM 正在运行（PID %s）\n' "$(read_pid)"

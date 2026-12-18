@@ -264,7 +264,7 @@ eUICC/eSIM 能力取决于 SIM 卡槽中的 eUICC，而不是主程序是否支�
 `internal/netproxy` 管理外部 mihomo 进程。当前设计只接受安全配置（`allow-lan: false`、环回 controller），并由 YAML 的 `tun.enable` 决定是否接管主机网络栈。后续需要：
 
 - 在隔离主机上用真实订阅验证外部节点分流、DNS、IPv6 和 Windows 11 驱动兼容性（TUN auto-route + DIRECT 已实测）；
-- 增加代理组/节点切换和订阅更新时，必须继续保护 controller secret 与订阅凭据；
+- 继续增加代理组/节点切换时，必须继续保护 controller secret 与订阅凭据（订阅 URL 已保存在本机 `subscription.json`，不会进入设备遥测）；
 - 远程开启代理应有失败回滚，避免把云端管理连接切到不可用节点。
 
 ### 7.4 Wi-Fi / AP

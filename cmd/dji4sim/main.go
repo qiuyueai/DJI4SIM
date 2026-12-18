@@ -389,6 +389,7 @@ func serve(instance *app, listen string, allowLAN bool) {
 	defer stop()
 
 	if !instance.demo {
+		go instance.runProxySubscriptionUpdater(ctx)
 		log.Printf("DJI4SIM is using %s", instance.port)
 	}
 	log.Printf("Open http://%s", listen)
@@ -813,6 +814,11 @@ func (a *app) routes() http.Handler {
 	mux.HandleFunc("POST /api/proxy/subscription", a.proxySubscriptionUpdate)
 	mux.HandleFunc("DELETE /api/proxy/subscription", a.proxySubscriptionClear)
 	mux.HandleFunc("POST /api/proxy/subscription/refresh", a.proxySubscriptionRefresh)
+	mux.HandleFunc("GET /api/proxy/options", a.proxyOptions)
+	mux.HandleFunc("POST /api/proxy/selection", a.selectProxyGroup)
+	mux.HandleFunc("POST /api/proxy/mode", a.setProxyMode)
+	mux.HandleFunc("POST /api/proxy/rules/update", a.updateProxyRules)
+	mux.HandleFunc("POST /api/proxy/tun", a.setProxyTUN)
 	mux.HandleFunc("GET /api/wifi/status", a.wifiStatus)
 	mux.HandleFunc("POST /api/wifi/probe", a.wifiProbe)
 	mux.HandleFunc("POST /api/wifi/ap", a.wifiTryAP)

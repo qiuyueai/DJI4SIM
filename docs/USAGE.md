@@ -213,9 +213,11 @@ AT 指令可能改变 USB 模式、网络注册、PDP、短信存储或 SIM 状�
    C:\ProgramData\DJI4SIM\proxy\config.yaml
    ```
 
-2. 在“设备”页上传 Clash YAML，或直接编辑 `config.yaml`。
-3. 配置必须保持 `allow-lan: false`，`external-controller` 只能监听环回地址；管理器会拒绝 `allow-lan: true` 和非环回 controller。
-4. 如需“源头级”接管，在配置中启用：
+2. 在“设备”页的“Clash 配置订阅”中填写订阅地址、自动更新间隔（1–168 小时，默认 6）和可选 User-Agent，点击“保存并更新”。订阅会立即下载 Clash YAML、写入 `config.yaml`，之后按间隔自动更新；代理正在运行时更新会自动重启代理以应用新配置。
+3. 也可以在“Clash 配置文件上传”上传本地 YAML，或直接编辑 `config.yaml`。
+4. 订阅内容必须返回 Clash/Mihomo YAML（包含 `proxies` 或 `proxy-providers`），并同样受 `allow-lan: false` 与环回 `external-controller` 的安全限制。订阅地址保存在本机代理目录的 `subscription.json`（权限 600），不会写入设备遥测；可通过 `GET/PUT/DELETE /api/proxy/subscription` 和 `POST /api/proxy/subscription/refresh` 读取、保存、移除或立即更新订阅。
+5. 配置必须保持 `allow-lan: false`，`external-controller` 只能监听环回地址；管理器会拒绝 `allow-lan: true` 和非环回 controller。
+6. 如需“源头级”接管，在配置中启用：
 
    ```yaml
    tun:
@@ -225,7 +227,9 @@ AT 指令可能改变 USB 模式、网络注册、PDP、短信存储或 SIM 状�
      auto-detect-interface: true
    ```
 
-5. 点击“Clash 源头代理”开关启动或停止代理。开关旁会显示“已开启/已关闭/接管中/核心缺失”等状态；运行期间 `device-info` 会显示 PID 和日志尾部。运行中上传新配置后，需要先停止再启动代理才会应用新配置。
+7. 点击“Clash 源头代理”开关启动或停止代理。开关旁会显示“已开启/已关闭/接管中/核心缺失”等状态；运行期间 `device-info` 会显示 PID、订阅更新状态和日志尾部。运行中手动上传新配置后，需要先停止再启动代理才会应用新配置。
+8. 代理运行后，“Clash 节点与规则”区域可以选择 `Selector` 节点组中的节点/地区，切换 `规则模式 / 全局模式 / 直连模式`，并点击“更新规则”。订阅配置中的内嵌规则会随订阅重新下载；使用 `rule-providers` 的配置会通过本机 Clash 控制接口更新规则集。
+9. 勾选“启用 TUN 源头接管”后，控制器会把 `tun`、DNS 和 HTTP/TLS/QUIC sniffer 设置写入 `config.yaml`，并添加 `tun-direct-rules.txt` 中的直连规则；订阅更新后仍会保持该覆盖。macOS 创建 TUN 需要管理员权限；当前仓库提供 `scripts/install-macos-privileged.sh` 将本机控制端安装为 root LaunchDaemon，之后全自动接管才能自动启动 TUN 代理。
 
 本机主程序以服务账户运行时需要具备创建 TUN 的权限；如果不是管理员/SYSTEM，TUN 可能启动失败。未启用 TUN 的配置只开放本地端口，不等同于主机全流量代理。启动 TUN 可能影响云端管理连接，建议在本地维护窗口中操作。
 
@@ -285,7 +289,7 @@ auto_takeover_on, auto_takeover_off, auto_takeover_status
 
 ### 6.3 版本要求
 
-云端命令需要服务端和设备代理同时升级到 **1.1.0 或更高版本**。0.3.0 起默认强制设备 Ed25519 签名握手与请求签名；旧代理会在握手阶段被拒绝。全自动接管命令需要 1.1.0 代理，旧的 0.3.0 已签名代理仍可执行原有命令，但无法执行接管开关。
+云端命令需要服务端和设备代理同时升级到 **0.4.0 或更高版本**。0.3.0 起默认强制设备 Ed25519 签名握手与请求签名；旧代理会在握手阶段被拒绝。0.4.0 新增的全自动接管命令需要 0.4.0 代理，旧的 0.3.0 已签名代理仍可执行原有命令，但无法执行接管开关。
 
 迁移期间如需临时允许旧代理接入，可在服务端 `server.json` 中设置：
 
@@ -318,7 +322,7 @@ auto_takeover_on, auto_takeover_off, auto_takeover_status
 
 ### 签名握手或代理请求被拒绝
 
-- 服务端日志出现 `invalid agent handshake signature`、`invalid agent request signature` 或 `signed agent request required` 时，确认服务端与代理都是 1.1.0 或更高版本；
+- 服务端日志出现 `invalid agent handshake signature`、`invalid agent request signature` 或 `signed agent request required` 时，确认服务端与代理都是 0.4.0 或更高版本；
 - 检查 `agent_key_file`（默认在 `license_file` 同目录的 `agent.key`）是否可读、可写，且没有被复制到不同设备；
 - 如果设备密钥文件丢失，先停用云端设备授权，再调用 `POST /api/devices/{id}/reset-key`，删除旧 `agent.key` 后重新握手；
 - 迁移窗口临时允许旧代理时，服务端 `allow_legacy_agent` 可以设为 `true`；不要在完成升级后继续保留；

@@ -2,7 +2,7 @@
 
 > 本文档是 macOS 原生客户端的详细安装与使用说明。跨平台概览见 [README.md](README.md)，平台支持矩阵见 [PLATFORMS.md](PLATFORMS.md)，跨平台使用说明见 [docs/USAGE.md](docs/USAGE.md)，已知问题见 [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)。
 
-> 1.1.0 的本机图标导航、“设备”页、iOS 风格开关、全自动接管和 Clash/mihomo 代理管理同样编入 macOS 客户端；代理核心已内置（mihomo v1.19.35），用户只需提供 YAML 配置；macOS 上的 TUN 分流尚未验收。Wi-Fi/AP 探测与尝试仅针对 Windows 主机，当前 QDC507 固件也不支持 AP。
+> 0.4.0 的本机图标导航、“设备”页、iOS 风格开关、全自动接管和 Clash/mihomo 代理管理同样编入 macOS 客户端；代理核心、YAML 配置和系统权限需要用户自行提供，macOS 上的 TUN 分流尚未验收。Wi-Fi/AP 探测与尝试仅针对 Windows 主机，当前 QDC507 固件也不支持 AP。
 
 ## macOS 接入准备
 
@@ -186,6 +186,25 @@ xattr -dr com.apple.quarantine ./dji4sim ./bin ./lib
 如果切换到模块后代理失效，需要检查该网络服务的系统代理配置，或确认代理软件已启用 TUN/增强模式：
 
 页面流量数据仅用于观察当前会话，不等同于运营商账单。
+
+### TUN 源头接管与管理员权限
+
+“设备”页可以勾选“启用 TUN 源头接管”，并选择节点/地区、代理模式和更新规则。macOS 创建 TUN 接口需要管理员权限；普通用户启动内核时会报 `configure TUN listening error: operation not permitted`。
+
+如需让“全自动接管模式”自动启动 TUN 代理，在源码目录执行一次特权安装脚本，将本机控制端安装为系统 LaunchDaemon：
+
+```sh
+sudo sh scripts/install-macos-privileged.sh
+```
+
+脚本会把程序复制到 `/usr/local/libexec/dji4sim`（root 所有），停用当前用户的 `com.dji4sim.client` LaunchAgent，并安装 `/Library/LaunchDaemons/com.dji4sim.client.plist`。安装后：
+
+```sh
+sudo launchctl kickstart -k system/com.dji4sim.client   # 重启服务
+sudo launchctl bootout system/com.dji4sim.client        # 停止服务
+```
+
+服务以 root 运行，因此 TUN 可以创建 utun；管理网页仍然只需要访问 `http://127.0.0.1:7575`。`dji4sim status` 会识别系统服务，`dji4sim stop` 会提示改用上面的 `sudo launchctl` 命令。TUN 会接管主机流量，启用前请确保 `tun-direct-rules.txt` 包含云管理域名/服务器 IP 等需要直连的规则。
 
 ### AT 调试
 

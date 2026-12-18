@@ -78,9 +78,7 @@ func (a *app) shutdownRuntimeFeatures() {
 	if a.proxy == nil {
 		return
 	}
-	if sub := a.proxy.Subscription(); sub != nil {
-		sub.Stop()
-	}
+	a.proxy.Subscription().Stop()
 	if _, err := a.proxy.Stop(); err != nil {
 		log.Printf("stop Clash proxy: %v", err)
 	}
@@ -216,7 +214,7 @@ func (a *app) proxySubscriptionUpdate(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "subscription": status, "last_error": updateErr.Error()})
 			return
 		}
-		status = updated
+		_ = updated
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "subscription": status})
 }
@@ -388,4 +386,27 @@ func localUIURL(r *http.Request) string {
 		host = "127.0.0.1:7575"
 	}
 	return "http://" + host
+}
+
+func (a *app) runProxySubscriptionUpdater(ctx context.Context) {
+	if a.proxy == nil {
+		return
+	}
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			if sub := a.proxy.Subscription(); sub != nil {
+				status := sub.Status()
+				due := status.HasURL && status.AutoUpdate && (status.UpdatedAt == nil || status.NextUpdateAt == nil || !status.NextUpdateAt.After(time.Now()))
+				if due {
+					_, _ = sub.Update(ctx)
+				}
+			}
+			timer.Reset(time.Minute)
+		}
+	}
 }

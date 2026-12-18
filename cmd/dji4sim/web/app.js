@@ -13,8 +13,10 @@ let autoTakeoverBusy = false;
 let autoTakeoverStatus = null;
 let proxyStatus = null;
 let proxyBusy = false;
-let proxySubscriptionStatus = null;
+let proxySubscription = null;
 let proxySubscriptionBusy = false;
+let proxyOptions = null;
+let proxyOptionsBusy = false;
 let deviceInfoTimer = null;
 let deviceInfoInFlight = false;
 let statusInFlight = false;
@@ -122,6 +124,8 @@ function applyLicenseUi() {
     licenseLockedElements.clear();
     syncManualNetworkLocks();
     renderProxyControls();
+    renderProxySubscription(proxySubscription);
+    renderProxyOptions(proxyOptions);
     if (autoTakeoverStatus) renderAutoTakeover(autoTakeoverStatus);
     return;
   }
@@ -161,6 +165,8 @@ function applyLicenseUi() {
   syncManualNetworkLocks();
   setDeviceInfoPolling(false);
   renderProxyControls();
+  renderProxySubscription(proxySubscription);
+  renderProxyOptions(proxyOptions);
   if (autoTakeoverStatus) renderAutoTakeover(autoTakeoverStatus);
 }
 
@@ -1122,7 +1128,7 @@ function renderProxyControls() {
     canToggle = false;
     stateText = "配置缺失";
     tone = "warn";
-    note = "尚未上传 Clash YAML 配置。";
+    note = "尚未上传 Clash YAML 或从订阅获取配置。";
   } else if (autoTakeoverEnabled && status.config_tun) {
     canToggle = false;
     stateText = status.running ? "接管中" : "等待接管";
@@ -1145,80 +1151,6 @@ function renderProxyControls() {
   }
 }
 
-async function saveProxySubscription(url, intervalMinutes, autoUpdate) {
-  if (proxySubscriptionBusy) return;
-  proxySubscriptionBusy = true;
-  try {
-    const result = await api("/api/proxy/subscription", {
-      method: "POST",
-      body: JSON.stringify({ url, interval_minutes: intervalMinutes, auto_update: autoUpdate }),
-    });
-    renderProxySubscription(result.subscription || null);
-    const input = $("#proxy-subscription-url");
-    if (input) input.value = "(已保存，不回显)";
-    notice(result.ok ? "订阅已保存并更新" : `订阅更新失败：${result.last_error || "未知错误"}`);
-  } catch (error) {
-    notice(error.message);
-  } finally {
-    proxySubscriptionBusy = false;
-  }
-}
-
-function renderProxySubscription(status) {
-  proxySubscriptionStatus = status || null;
-  const grid = $("#proxy-subscription-status");
-  const message = $("#proxy-subscription-message");
-  const input = $("#proxy-subscription-url");
-  const interval = $("#proxy-subscription-interval");
-  if (!grid) return;
-  if (!status) {
-    grid.replaceChildren();
-    if (message) message.textContent = "尚未读取订阅状态";
-    return;
-  }
-  const rows = [];
-  const add = (label, value) => {
-    const cell = document.createElement("div");
-    cell.className = "diagnostic-cell";
-    const l = document.createElement("span");
-    l.className = "diagnostic-label";
-    l.textContent = label;
-    const v = document.createElement("strong");
-    v.textContent = value;
-    cell.append(l, v);
-    rows.push(cell);
-  };
-  add("订阅状态", status.has_url ? "已配置" : "未配置");
-  add("订阅主机", status.url_host || "--");
-  add("更新间隔", `${status.interval_minutes || 10} 分钟`);
-  add("自动更新", status.auto_update ? "开启" : "关闭");
-  add("最近更新", status.updated_at ? new Date(status.updated_at).toLocaleString() : "--");
-  add("下次更新", status.next_update_at ? new Date(status.next_update_at).toLocaleString() : "--");
-  add("最近结果", status.last_error ? "失败" : (status.last_status ? `HTTP ${status.last_status} · ${status.last_bytes || 0} 字节` : "--"));
-  grid.replaceChildren(...rows);
-  if (status.has_url && status.auto_update && status.updated_at) {
-    if (input && input.value.trim() === "" && !document.activeElement?.matches?.("#proxy-subscription-url")) {
-      input.value = "(已保存，不回显)";
-    }
-  }
-  if (interval) interval.value = String(status.interval_minutes || 60);
-  if (message) {
-    message.textContent = status.last_error
-      ? `订阅更新失败：${status.last_error}`
-      : (status.has_url ? "订阅已配置；设备会按间隔自动下载最新配置。" : "尚未配置订阅；可填写 Clash 订阅链接。");
-  }
-}
-
-async function loadProxySubscription() {
-  try {
-    renderProxySubscription(await api("/api/proxy/subscription"));
-  } catch (error) {
-    if ($("#proxy-subscription-message")) {
-      $("#proxy-subscription-message").textContent = `读取订阅状态失败：${error.message}`;
-    }
-  }
-}
-
 function renderProxyStatus(status) {
   proxyStatus = status || null;
   const running = Boolean(status && status.running);
@@ -1234,11 +1166,20 @@ function renderProxyStatus(status) {
     renderProxyControls();
     return;
   }
+  const subscription = status.subscription || {};
+  const subscriptionDetail = subscription.configured
+    ? [
+        subscription.interval_hours ? `每 ${subscription.interval_hours} 小时` : "",
+        subscription.last_success_at ? `上次成功 ${formatLocalDateTime(subscription.last_success_at)}` : "尚未成功更新",
+        subscription.last_error ? `错误：${subscription.last_error}` : "",
+      ].filter(Boolean).join(" · ")
+    : "可在下方填写订阅地址";
   grid.replaceChildren(
     diagnosticCard("核心", status.binary_found ? "已找到" : "未找到", status.binary_path || "请放置 mihomo.exe"),
     diagnosticCard("运行状态", running ? "运行中" : "已停止", status.pid ? `PID ${status.pid}` : ""),
     diagnosticCard("配置", status.config_exists ? "已就绪" : "缺失", status.config_path || "--"),
     diagnosticCard("TUN 模式", status.config_tun ? "启用" : "未启用", "源头级接管依赖配置中的 tun.enable: true"),
+    diagnosticCard("订阅更新", subscription.configured ? "已配置" : "未配置", subscriptionDetail),
     diagnosticCard("日志目录", status.directory || "--", status.latest_log || ""),
   );
   const lines = Array.isArray(status.log_tail) ? status.log_tail : [];
@@ -1296,7 +1237,6 @@ async function loadDeviceInfo(options = {}) {
     renderModuleInfo(status || {});
     renderHostInterfaces(info.host ? info.host.interfaces : []);
     renderProxyStatus(info.proxy || null);
-    renderProxySubscription(info.subscription || null);
     renderWifiStatus(info.wifi || {});
     renderAutoTakeover(takeover || info.auto_takeover || null);
     label.textContent = `设备信息已更新 · 演示模式 ${info.demo ? "开启" : "关闭"}`;
@@ -1310,15 +1250,363 @@ async function loadDeviceInfo(options = {}) {
 
 async function loadProxyStatus() {
   try {
-    const [status, subscription] = await Promise.all([
-      api("/api/proxy/status"),
-      api("/api/proxy/subscription"),
-    ]);
-    renderProxyStatus(status);
-    renderProxySubscription(subscription);
+    renderProxyStatus(await api("/api/proxy/status"));
   } catch (error) {
     $("#proxy-status").textContent = `读取代理状态失败：${error.message}`;
     notice(`读取代理状态失败：${error.message}`, "error");
+  }
+  await loadProxySubscription(false);
+  await loadProxyOptions();
+}
+
+function formatLocalDateTime(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+}
+
+function renderProxySubscription(detail) {
+  proxySubscription = detail || null;
+  const configured = Boolean(proxySubscription && proxySubscription.configured);
+  const status = $("#proxy-subscription-status");
+  if (status) {
+    if (proxySubscriptionBusy) {
+      status.textContent = "正在更新 Clash 订阅...";
+    } else if (!proxySubscription) {
+      status.textContent = "订阅状态不可用";
+    } else if (!configured) {
+      status.textContent = "尚未配置 Clash 订阅地址";
+    } else {
+      const parts = [`订阅已配置 · 每 ${proxySubscription.interval_hours || 6} 小时自动更新`];
+      if (proxySubscription.last_success_at) {
+        parts.push(`上次成功 ${formatLocalDateTime(proxySubscription.last_success_at)}`);
+      }
+      if (proxySubscription.last_error) {
+        parts.push(`上次失败：${proxySubscription.last_error}`);
+      }
+      status.textContent = parts.join(" · ");
+    }
+  }
+  const locked = proxySubscriptionBusy || !licenseAuthorized;
+  const refreshButton = $("#proxy-subscription-refresh");
+  const clearButton = $("#proxy-subscription-clear");
+  const submitButton = $("#proxy-subscription-submit");
+  if (refreshButton) refreshButton.disabled = locked || !configured;
+  if (clearButton) clearButton.disabled = locked || !configured;
+  if (submitButton) submitButton.disabled = locked;
+}
+
+async function loadProxySubscription(fillForm = true) {
+  try {
+    const detail = await api("/api/proxy/subscription");
+    if (fillForm) {
+      $("#proxy-subscription-url").value = detail.url || "";
+      $("#proxy-subscription-interval").value = detail.interval_hours || 6;
+      $("#proxy-subscription-agent").value = detail.user_agent || "";
+    }
+    renderProxySubscription(detail);
+  } catch (error) {
+    const status = $("#proxy-subscription-status");
+    if (status) status.textContent = `读取订阅状态失败：${error.message}`;
+    renderProxySubscription(null);
+  }
+}
+
+async function refreshProxySubscriptionFromUI() {
+  if (proxySubscriptionBusy) return;
+  proxySubscriptionBusy = true;
+  renderProxySubscription(proxySubscription);
+  try {
+    const result = await api("/api/proxy/subscription/refresh", { method: "POST" });
+    renderProxySubscription(result.subscription || null);
+    if (result.status) renderProxyStatus(result.status);
+    notice("Clash 订阅已更新", "ok");
+    void loadProxyOptions();
+    refreshDeviceSoon();
+  } catch (error) {
+    notice(`订阅更新失败：${error.message}`, "error");
+    try {
+      renderProxySubscription(await api("/api/proxy/subscription"));
+    } catch (_) {}
+    await loadProxyStatus();
+  } finally {
+    proxySubscriptionBusy = false;
+    renderProxySubscription(proxySubscription);
+  }
+}
+
+async function saveProxySubscription(event) {
+  event.preventDefault();
+  if (proxySubscriptionBusy) return;
+  const url = $("#proxy-subscription-url").value.trim();
+  const intervalHours = Number($("#proxy-subscription-interval").value || 0);
+  const userAgent = $("#proxy-subscription-agent").value.trim();
+  if (!url) {
+    notice("请填写 Clash 订阅地址", "error");
+    return;
+  }
+  proxySubscriptionBusy = true;
+  renderProxySubscription(proxySubscription);
+  try {
+    const saved = await api("/api/proxy/subscription", {
+      method: "PUT",
+      body: JSON.stringify({ url, interval_hours: intervalHours, user_agent: userAgent }),
+    });
+    renderProxySubscription(saved.subscription || null);
+    let result;
+    try {
+      result = await api("/api/proxy/subscription/refresh", { method: "POST" });
+    } catch (error) {
+      notice(`订阅已保存，但下载或应用失败：${error.message}`, "error");
+      try {
+        renderProxySubscription(await api("/api/proxy/subscription"));
+      } catch (_) {}
+      await loadProxyStatus();
+      return;
+    }
+    renderProxySubscription(result.subscription || null);
+    if (result.status) renderProxyStatus(result.status);
+    notice("订阅已保存并更新 Clash 配置", "ok");
+    void loadProxyOptions();
+    refreshDeviceSoon();
+  } catch (error) {
+    notice(`保存订阅失败：${error.message}`, "error");
+  } finally {
+    proxySubscriptionBusy = false;
+    renderProxySubscription(proxySubscription);
+  }
+}
+
+async function removeProxySubscription() {
+  if (proxySubscriptionBusy) return;
+  const confirmed = await showModal({
+    title: "移除 Clash 订阅",
+    message: "移除后不会再自动下载更新；已下载的 config.yaml 和正在运行的代理保持不变。",
+    confirmLabel: "移除订阅",
+    danger: true,
+  });
+  if (!confirmed) return;
+  proxySubscriptionBusy = true;
+  renderProxySubscription(proxySubscription);
+  try {
+    const result = await api("/api/proxy/subscription", { method: "DELETE" });
+    $("#proxy-subscription-url").value = "";
+    $("#proxy-subscription-agent").value = "";
+    $("#proxy-subscription-interval").value = 6;
+    renderProxySubscription(result.subscription || null);
+    notice("Clash 订阅已移除", "info");
+    await loadProxyStatus();
+  } catch (error) {
+    notice(`移除订阅失败：${error.message}`, "error");
+  } finally {
+    proxySubscriptionBusy = false;
+    renderProxySubscription(proxySubscription);
+  }
+}
+
+const PROXY_MODE_LABELS = {
+  rule: "规则模式",
+  global: "全局模式",
+  direct: "直连模式",
+};
+
+function renderProxyOptions(options) {
+  proxyOptions = options || null;
+  const status = $("#proxy-control-status");
+  const list = $("#proxy-group-list");
+  const modeSelect = $("#proxy-mode");
+  const modeButton = $("#proxy-mode-apply");
+  const rulesButton = $("#proxy-rules-update");
+  const tunCheckbox = $("#proxy-tun-enabled");
+  const available = Boolean(proxyOptions && proxyOptions.available);
+  const locked = proxyOptionsBusy || !licenseAuthorized;
+  const canUpdateRules = Boolean(
+    (proxySubscription && proxySubscription.configured) ||
+    (available && proxyOptions && proxyOptions.rule_source === "rule-providers"),
+  );
+  if (modeSelect) {
+    modeSelect.disabled = locked || !available;
+    if (available) modeSelect.value = proxyOptions.mode || "rule";
+  }
+  if (modeButton) modeButton.disabled = locked || !available;
+  if (rulesButton) rulesButton.disabled = locked || !canUpdateRules;
+  if (tunCheckbox) {
+    tunCheckbox.checked = Boolean(proxyOptions && proxyOptions.tun_enabled);
+    tunCheckbox.disabled = locked || !proxyOptions;
+  }
+  if (list) {
+    list.replaceChildren();
+    if (available) {
+      const groups = Array.isArray(proxyOptions.groups) ? proxyOptions.groups : [];
+      for (const group of groups) {
+        if (group.selectable) {
+          const field = document.createElement("label");
+          field.className = "proxy-group-control";
+          const caption = document.createElement("span");
+          caption.textContent = `${group.name} · 节点/地区`;
+          const select = document.createElement("select");
+          select.dataset.proxyGroup = group.name;
+          select.disabled = locked;
+          const names = Array.isArray(group.options) ? group.options.slice() : [];
+          if (group.now && !names.includes(group.now)) names.unshift(group.now);
+          for (const name of names) {
+            const option = document.createElement("option");
+            option.value = name;
+            option.textContent = name;
+            select.append(option);
+          }
+          select.value = group.now || "";
+          select.addEventListener("change", () => {
+            void selectProxyGroup(group.name, select.value);
+          });
+          field.append(caption, select);
+          list.append(field);
+        } else {
+          const info = document.createElement("div");
+          info.className = "proxy-group-auto";
+          const caption = document.createElement("span");
+          caption.textContent = `${group.name} · 自动选择`;
+          const value = document.createElement("strong");
+          value.textContent = group.now || "--";
+          info.append(caption, value);
+          list.append(info);
+        }
+      }
+    }
+  }
+  if (!status) return;
+  if (proxyOptionsBusy) {
+    status.textContent = "正在更新节点、模式或规则...";
+    return;
+  }
+  if (!proxyOptions) {
+    status.textContent = "尚未读取节点与规则状态";
+    return;
+  }
+  if (!available) {
+    status.textContent = proxyOptions.message || "Clash 代理未运行，启动后可选择节点/地区和代理模式";
+    return;
+  }
+  const modeLabel = PROXY_MODE_LABELS[proxyOptions.mode] || proxyOptions.mode || "未知";
+  const ruleText = proxyOptions.rule_count ? `规则 ${proxyOptions.rule_count} 条` : "规则数量未知";
+  const providerText = proxyOptions.rule_provider_count ? ` · 规则集 ${proxyOptions.rule_provider_count} 个` : "";
+  let sourceLabel = "规则内嵌在配置中";
+  if (proxyOptions.rule_source === "subscription") sourceLabel = "规则随订阅更新";
+  else if (proxyOptions.rule_source === "rule-providers") sourceLabel = "规则由规则集提供";
+  const selectableCount = (proxyOptions.groups || []).filter((group) => group.selectable).length;
+  const groupHint = selectableCount ? "" : " · 当前配置没有可手动选择的节点组";
+  const tunLabel = proxyOptions.tun_enabled ? "TUN 已启用" : "TUN 未启用";
+  status.textContent = `当前模式：${modeLabel} · ${tunLabel} · ${ruleText}${providerText} · ${sourceLabel}${groupHint}`;
+}
+
+async function loadProxyOptions() {
+  if (proxyOptionsBusy) return;
+  try {
+    renderProxyOptions(await api("/api/proxy/options"));
+  } catch (error) {
+    const status = $("#proxy-control-status");
+    if (status) status.textContent = `读取节点与规则状态失败：${error.message}`;
+    renderProxyOptions(null);
+  }
+}
+
+async function selectProxyGroup(group, name) {
+  if (proxyOptionsBusy || !licenseAuthorized) return;
+  proxyOptionsBusy = true;
+  renderProxyOptions(proxyOptions);
+  try {
+    const result = await api("/api/proxy/selection", {
+      method: "POST",
+      body: JSON.stringify({ group, name }),
+    });
+    proxyOptionsBusy = false;
+    renderProxyOptions(result.options || null);
+    notice(`${group} 已切换到 ${name}`, "ok");
+    refreshDeviceSoon();
+  } catch (error) {
+    proxyOptionsBusy = false;
+    notice(`切换节点失败：${error.message}`, "error");
+    await loadProxyOptions();
+  } finally {
+    proxyOptionsBusy = false;
+    renderProxyOptions(proxyOptions);
+  }
+}
+
+async function applyProxyMode() {
+  if (proxyOptionsBusy || !licenseAuthorized) return;
+  const mode = $("#proxy-mode").value;
+  if (!mode) return;
+  proxyOptionsBusy = true;
+  renderProxyOptions(proxyOptions);
+  try {
+    const result = await api("/api/proxy/mode", {
+      method: "POST",
+      body: JSON.stringify({ mode }),
+    });
+    proxyOptionsBusy = false;
+    renderProxyOptions(result.options || null);
+    notice(`代理模式已切换为${PROXY_MODE_LABELS[mode] || mode}`, "ok");
+    refreshDeviceSoon();
+  } catch (error) {
+    proxyOptionsBusy = false;
+    notice(`切换代理模式失败：${error.message}`, "error");
+    await loadProxyOptions();
+  } finally {
+    proxyOptionsBusy = false;
+    renderProxyOptions(proxyOptions);
+  }
+}
+
+async function updateProxyRulesFromUI() {
+  if (proxyOptionsBusy || !licenseAuthorized) return;
+  proxyOptionsBusy = true;
+  renderProxyOptions(proxyOptions);
+  try {
+    const response = await api("/api/proxy/rules/update", { method: "POST" });
+    const result = response.result || {};
+    if (result.status) renderProxyStatus(result.status);
+    const message = result.source === "subscription"
+      ? "规则已随订阅更新"
+      : result.source === "rule-providers"
+        ? `已更新 ${result.providers || 0} 个规则集`
+        : "规则已更新";
+    proxyOptionsBusy = false;
+    notice(message, "ok");
+    await loadProxySubscription(false);
+    await loadProxyOptions();
+    refreshDeviceSoon();
+  } catch (error) {
+    proxyOptionsBusy = false;
+    notice(`规则更新失败：${error.message}`, "error");
+    await loadProxyOptions();
+  } finally {
+    proxyOptionsBusy = false;
+    renderProxyOptions(proxyOptions);
+  }
+}
+
+async function setProxyTUNEnabled(enabled) {
+  if (proxyOptionsBusy || !licenseAuthorized) return;
+  proxyOptionsBusy = true;
+  renderProxyOptions(proxyOptions);
+  try {
+    const result = await api("/api/proxy/tun", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+    proxyOptionsBusy = false;
+    if (result.status) renderProxyStatus(result.status);
+    renderProxyOptions(result.options || null);
+    notice(enabled ? "TUN 源头接管已启用" : "TUN 源头接管已关闭", "ok");
+    refreshDeviceSoon();
+  } catch (error) {
+    proxyOptionsBusy = false;
+    notice(`TUN 设置失败：${error.message}`, "error");
+    await loadProxyStatus();
+  } finally {
+    proxyOptionsBusy = false;
+    renderProxyOptions(proxyOptions);
   }
 }
 
@@ -1401,7 +1689,7 @@ async function setProxyEnabled(enabled) {
     return;
   }
   if (enabled && !proxyStatus.config_exists) {
-    notice("请先上传 Clash YAML 配置", "error");
+    notice("请先上传 Clash YAML 配置或更新订阅", "error");
     return;
   }
   const confirmed = await showModal(enabled ? {
@@ -1423,6 +1711,7 @@ async function setProxyEnabled(enabled) {
     const result = await api(enabled ? "/api/proxy/on" : "/api/proxy/off", { method: "POST" });
     renderProxyStatus(result.status || null);
     notice(enabled ? "Clash 代理已启动" : "Clash 代理已停止", enabled ? "ok" : "info");
+    void loadProxyOptions();
     if (enabled) void loadStatus();
     refreshDeviceSoon();
   } catch (error) {
@@ -1864,6 +2153,8 @@ document.querySelectorAll(".tab").forEach((tab) => {
     if (tab.dataset.view === "device") {
       setDeviceInfoPolling(true);
       void loadDeviceInfo();
+      void loadProxySubscription(true);
+      void loadProxyOptions();
     } else {
       setDeviceInfoPolling(false);
     }
@@ -1995,58 +2286,27 @@ $("#usbnet-mode-3").addEventListener("click", () => setUSBNetMode(3));
 $("#reboot-module").addEventListener("click", rebootModule);
 $("#refresh-device").addEventListener("click", () => void loadDeviceInfo());
 $("#proxy-refresh").addEventListener("click", () => void loadProxyStatus());
-$("#proxy-subscription-submit").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const input = $("#proxy-subscription-url");
-  const url = (input && input.value || "").trim();
-  if (!url || url === "(已保存，不回显)") {
-    notice("请填写新的订阅 URL");
-    return;
-  }
-  await saveProxySubscription(url, Number($("#proxy-subscription-interval")?.value || 60), true);
-});
-$("#proxy-subscription-refresh").addEventListener("click", async () => {
-  if (proxySubscriptionBusy) return;
-  proxySubscriptionBusy = true;
-  try {
-    const result = await api("/api/proxy/subscription/refresh", { method: "POST", body: JSON.stringify({}) });
-    renderProxySubscription(result.subscription || null);
-    notice(result.ok ? "订阅配置已更新" : `订阅更新失败：${result.last_error || "未知错误"}`);
-  } catch (error) {
-    notice(error.message);
-    await loadProxySubscription();
-  } finally {
-    proxySubscriptionBusy = false;
-  }
-});
-$("#proxy-subscription-clear").addEventListener("click", async () => {
-  const confirmed = await showModal({
-    title: "清除 Clash 订阅",
-    message: "清除后设备不再自动下载订阅配置；已下载的 config.yaml 会保留。",
-    confirmLabel: "清除订阅",
-    danger: true,
-  });
-  if (!confirmed) return;
-  if (proxySubscriptionBusy) return;
-  proxySubscriptionBusy = true;
-  try {
-    const result = await api("/api/proxy/subscription", { method: "DELETE" });
-    renderProxySubscription(result.subscription || null);
-    const input = $("#proxy-subscription-url");
-    if (input) input.value = "";
-    notice("订阅已清除");
-  } catch (error) {
-    notice(error.message);
-  } finally {
-    proxySubscriptionBusy = false;
-  }
-});
-
 $("#takeover-toggle").addEventListener("click", () => {
   void setAutoTakeoverEnabled(!autoTakeoverEnabled);
 });
 $("#proxy-toggle").addEventListener("click", () => {
   void setProxyEnabled(!(proxyStatus && proxyStatus.running));
+});
+$("#proxy-subscription-form").addEventListener("submit", saveProxySubscription);
+$("#proxy-subscription-refresh").addEventListener("click", () => {
+  void refreshProxySubscriptionFromUI();
+});
+$("#proxy-subscription-clear").addEventListener("click", () => {
+  void removeProxySubscription();
+});
+$("#proxy-mode-apply").addEventListener("click", () => {
+  void applyProxyMode();
+});
+$("#proxy-rules-update").addEventListener("click", () => {
+  void updateProxyRulesFromUI();
+});
+$("#proxy-tun-enabled").addEventListener("change", (event) => {
+  void setProxyTUNEnabled(Boolean(event.currentTarget.checked));
 });
 $("#proxy-config-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -2061,9 +2321,12 @@ $("#proxy-config-form").addEventListener("submit", async (event) => {
   try {
     const result = await apiForm("/api/proxy/config", formData);
     renderProxyStatus(result.status || null);
+    void loadProxyOptions();
     $("#proxy-config-file").value = "";
     if (wasRunning) {
       notice("Clash 配置已保存；当前运行的代理需要先停止再启动才能应用新配置", "info");
+    } else if (proxySubscription && proxySubscription.configured) {
+      notice("Clash 配置已上传；当前已配置订阅，下次自动更新会覆盖此配置", "info");
     } else {
       notice("Clash 配置已上传", "ok");
     }
