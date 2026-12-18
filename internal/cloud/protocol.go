@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 )
 
-const Version = "0.4.0"
+const Version = "1.0.0"
 
 const (
 	CommandAutoMode           = "auto_mode"

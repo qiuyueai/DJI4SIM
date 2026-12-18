@@ -1,14 +1,15 @@
 {
   "schema": 1,
-  "release": "v0.4.0",
+  "release": "v1.0.0",
   "components": {
-    "server": "0.4.0",
-    "agent": "0.4.0",
-    "client": "0.4.0",
-    "protocol": "0.4.0"
+    "server": "1.0.0",
+    "agent": "1.0.0",
+    "client": "1.0.0",
+    "protocol": "1.0.0"
   },
   "artifacts": {
-    "server_linux_amd64": "DJI4SIM-Server-v0.4.0-Linux.zip",
-    "client_windows_amd64": "DJI4SIM-Client-v0.4.0-Windows.zip"
+    "server_linux_amd64": "DJI4SIM-Server-v1.0.0-Linux.zip",
+    "client_windows_amd64": "DJI4SIM-Client-v1.0.0-Windows.zip",
+    "client_macos_arm64": "DJI4SIM-macOS-arm64-v1.0.0.zip"
   }
 }

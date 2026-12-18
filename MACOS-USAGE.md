@@ -2,7 +2,7 @@
 
 > 本文档是 macOS 原生客户端的详细安装与使用说明。跨平台概览见 [README.md](README.md)，平台支持矩阵见 [PLATFORMS.md](PLATFORMS.md)，跨平台使用说明见 [docs/USAGE.md](docs/USAGE.md)，已知问题见 [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)。
 
-> 0.4.0 的本机图标导航、“设备”页、iOS 风格开关、全自动接管和 Clash/mihomo 代理管理同样编入 macOS 客户端；代理核心、YAML 配置和系统权限需要用户自行提供，macOS 上的 TUN 分流尚未验收。Wi-Fi/AP 探测与尝试仅针对 Windows 主机，当前 QDC507 固件也不支持 AP。
+> 1.0.0 的本机图标导航、“设备”页、iOS 风格开关、全自动接管和 Clash/mihomo 代理管理同样编入 macOS 客户端；代理核心已内置（mihomo v1.19.35），用户只需提供 YAML 配置；macOS 上的 TUN 分流尚未验收。Wi-Fi/AP 探测与尝试仅针对 Windows 主机，当前 QDC507 固件也不支持 AP。
 
 ## macOS 接入准备
 
@@ -15,7 +15,7 @@
 - 支持数据传输的 USB-C 线缆
 - Apple Silicon Mac
 
-模块的 USB 设备标识通常为 `2ca3:4006`。如果连接后 macOS 完全没有发现 USB 设备，请优先确认线缆支持数据传输。
+模块的 USB 设备标识通常为 `2ca3:4006`（DJI 标识）或 `2c7c:0125`（Baiwang/Quectel EG25-G ECM 联网标识），两种模式均支持。如果连接后 macOS 完全没有发现 USB 设备，请优先确认线缆支持数据传输。
 
 ### 系统
 

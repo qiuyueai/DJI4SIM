@@ -16,6 +16,10 @@ LIBUSB_ARCHIVE="${BUILD_ROOT}/libusb-${LIBUSB_VERSION}.tar.bz2"
 LIBUSB_SOURCE="${BUILD_ROOT}/libusb-source"
 LIBUSB_PREFIX="${BUILD_ROOT}/libusb-prefix"
 LIBUSB_OBJECTS="${BUILD_ROOT}/libusb-objects"
+MIHOMO_VERSION=v1.19.35
+MIHOMO_SHA256=82964a173f0c8741e22cf361dd9b78da1e8840c02ec0a1af6b5aa849a684aed7
+MIHOMO_URL="https://github.com/MetaCubeX/mihomo/releases/download/v${MIHOMO_VERSION}/mihomo-darwin-arm64-${MIHOMO_VERSION}.gz"
+MIHOMO_ARCHIVE="${BUILD_ROOT}/mihomo-darwin-arm64-${MIHOMO_VERSION}.gz"
 
 if [ "$(uname -m)" != "arm64" ]; then
   echo "This packaging script currently requires an Apple Silicon Mac." >&2
@@ -35,7 +39,7 @@ if ! command -v pkg-config >/dev/null 2>&1; then
 fi
 
 rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}/bin" "${STAGE_DIR}/lib" "${STAGE_DIR}/licenses"
+mkdir -p "${STAGE_DIR}/bin" "${STAGE_DIR}/lib" "${STAGE_DIR}/licenses" "${STAGE_DIR}/proxy"
 mkdir -p "${BUILD_ROOT}"
 
 if [ ! -f "${LIBUSB_ARCHIVE}" ]; then
@@ -106,6 +110,22 @@ cp "${ROOT_DIR}/packaging/README.md" "${STAGE_DIR}/README.md"
 cp "${ROOT_DIR}/LICENSE" "${STAGE_DIR}/LICENSE"
 cp "${ROOT_DIR}/COPYRIGHT" "${STAGE_DIR}/COPYRIGHT"
 cp "${LIBUSB_SOURCE}/COPYING" "${STAGE_DIR}/licenses/libusb-COPYING"
+
+if [ ! -f "${MIHOMO_ARCHIVE}" ]; then
+  curl -fL "${MIHOMO_URL}" -o "${MIHOMO_ARCHIVE}"
+fi
+MIHOMO_ACTUAL=$(shasum -a 256 "${MIHOMO_ARCHIVE}" | awk '{print $1}')
+if [ "${MIHOMO_ACTUAL}" != "${MIHOMO_SHA256}" ]; then
+  echo "mihomo source checksum mismatch." >&2
+  exit 1
+fi
+gzip -dc "${MIHOMO_ARCHIVE}" > "${STAGE_DIR}/bin/mihomo"
+chmod 755 "${STAGE_DIR}/bin/mihomo"
+codesign --force --sign - "${STAGE_DIR}/bin/mihomo"
+if [ -f "${ROOT_DIR}/deploy/clash/config.example.yaml" ]; then
+  cp "${ROOT_DIR}/deploy/clash/config.example.yaml" "${STAGE_DIR}/proxy/config.example.yaml"
+fi
+cp "${ROOT_DIR}/deploy/clash/README.md" "${STAGE_DIR}/proxy/README.md"
 cp "${ROOT_DIR}/THIRD_PARTY_NOTICES.md" "${STAGE_DIR}/THIRD_PARTY_NOTICES.md"
 
 chmod 755 "${STAGE_DIR}/dji4sim" "${STAGE_DIR}/install" "${STAGE_DIR}/bin/dji4sim" "${STAGE_DIR}/lib/libusb-1.0.0.dylib"

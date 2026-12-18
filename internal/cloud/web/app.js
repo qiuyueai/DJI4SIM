@@ -296,10 +296,27 @@
     document.title = "DJI4SIM Cloud";
   }
 
+  function licenseForCode(code) {
+    const normalized = String(code || "").trim();
+    if (!normalized) return null;
+    return (state.licenses || []).find((record) => String(record.device_code || "").trim() === normalized) || null;
+  }
+
+  function deviceDisplayMeta(device) {
+    const summary = device.summary || {};
+    const code = String(device.device_code || summary.device_code || "").trim();
+    const license = licenseForCode(code);
+    const name = (license && license.label) || device.name || device.id;
+    const phone = device.phone_number || summary.phone_number || "";
+    return { code, license, name, phone };
+  }
+
   function renderDeviceList() {
     const list = $("#device-list");
     const empty = $("#no-device");
+    const count = $("#device-count");
     list.replaceChildren();
+    if (count) count.textContent = state.devices.length ? state.devices.length + " 台" : "";
     if (!state.devices.length) {
       empty.hidden = false;
       return;
@@ -318,13 +335,16 @@
       const dot = makeElement("span", dotClass);
       dot.setAttribute("aria-hidden", "true");
       const copy = makeElement("span", "device-copy");
-      copy.append(makeElement("strong", "", device.name || device.id));
-      const meta = [device.id];
-      if (device.authorized === false) meta.push("未授权");
-      if (device.phone_number || summary.phone_number) meta.push(device.phone_number || summary.phone_number);
-      if (summary.operator) meta.push(summary.operator);
-      if (summary.signal_dbm !== undefined && summary.signal_dbm !== null) meta.push(`${summary.signal_dbm} dBm`);
-      copy.append(makeElement("small", "", meta.join(" · ")));
+      const meta = deviceDisplayMeta(device);
+      copy.append(makeElement("strong", "", meta.name));
+      const detail = [];
+      if (meta.code) detail.push(meta.code);
+      else detail.push(device.id);
+      if (device.authorized === false) detail.push("未授权");
+      if (meta.phone) detail.push(meta.phone);
+      if (summary.operator) detail.push(summary.operator);
+      if (summary.signal_dbm !== undefined && summary.signal_dbm !== null) detail.push(summary.signal_dbm + " dBm");
+      copy.append(makeElement("small", "", detail.join(" · ")));
       button.append(dot, copy);
       button.addEventListener("click", () => selectDevice(device.id));
       list.append(button);
@@ -639,7 +659,7 @@
         }
       }
     } else if (takeoverDetail) {
-      takeoverDetail.textContent = "等待设备端 0.4.0 上报全自动接管状态。";
+      takeoverDetail.textContent = "等待设备端 1.0.0 上报全自动接管状态。";
     }
     setCloudSwitch(
       toggleTakeover,
@@ -862,8 +882,9 @@
     header.replaceChildren();
     const title = document.createElement("div");
     title.append(makeElement("p", "eyebrow", "DEVICE"));
-    title.append(makeElement("h1", "", device.name || device.id));
-    title.append(makeElement("p", "device-id", device.id));
+    const meta = deviceDisplayMeta(device);
+    title.append(makeElement("h1", "", meta.name));
+    title.append(makeElement("p", "device-id", [meta.code, device.id].filter(Boolean).join(" · ")));
     const side = makeElement("div", "device-header-side");
     const online = makeElement("span", "online-label");
     online.append(makeElement("span", dotClass));

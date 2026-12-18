@@ -21,7 +21,7 @@ interface for management.
 
 ## Downloaded release
 
-The Apple Silicon ZIP contains the executable, its libusb runtime, licenses and
+The Apple Silicon ZIP contains the executable, its libusb runtime, the bundled mihomo core, Clash example configuration, licenses and
 the `dji4sim` terminal launcher. It does not require Go, Homebrew or a separately
 installed libusb on the user's Mac.
 

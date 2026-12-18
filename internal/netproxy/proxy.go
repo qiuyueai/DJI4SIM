@@ -98,11 +98,17 @@ func (m *Manager) resolveBinaryLocked() string {
 			names[i] += ".exe"
 		}
 	}
+	var searchDirs []string
+	if runtime.GOOS == "darwin" {
+		if exe, err := os.Executable(); err == nil {
+			binDir := filepath.Dir(exe)
+			searchDirs = append(searchDirs, binDir, filepath.Join(filepath.Dir(binDir), "bin"))
+		}
+	}
+	searchDirs = append(searchDirs, m.dir, filepath.Join(m.dir, "bin"))
 	for _, name := range names {
-		for _, path := range []string{
-			filepath.Join(m.dir, name),
-			filepath.Join(m.dir, "bin", name),
-		} {
+		for _, dir := range searchDirs {
+			path := filepath.Join(dir, name)
 			if info, err := os.Stat(path); err == nil && !info.IsDir() {
 				return path
 			}

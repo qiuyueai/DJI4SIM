@@ -261,7 +261,7 @@ AT+QDSIM?  -> +QDSIM: 0
 
 ### 10.6 签名握手失败
 
-- 云端日志若出现 `signed agent request required`，说明服务端与代理版本不一致或迁移开关未设置。升级两者到 0.4.0 后重试；
+- 云端日志若出现 `signed agent request required`，说明服务端与代理版本不一致或迁移开关未设置。升级两者到 1.0.0 后重试；
 - `device signing key is not registered`：设备尚未完成授权握手；确认设备授权启用并等待下一轮握手；
 - `invalid agent handshake signature` 或 `invalid agent request signature`：检查系统时间、`agent.key`、`agent_token`、请求路径前缀和代理版本；
 - `agent public key mismatch`：设备换了密钥或复制了其他设备的 `agent.key`。确认旧授权停用后重置云端设备密钥并重新握手；
@@ -320,7 +320,7 @@ sudo journalctl -u dji4sim-cloud -n 50 --no-pager
 
 不要覆盖 `/etc/dji4sim-cloud/server.json`、`/var/lib/dji4sim-cloud/state.json` 或公钥文件；否则会丢失授权和代理 token。
 
-升级到 0.4.0 时，服务端与设备代理必须一起升级；0.4.0 新增的全自动接管命令需要 0.4.0 代理。设备端不要删除 `agent.key`；如果必须先升级服务端，可临时设置 `allow_legacy_agent: true`，所有代理升级后再关闭。升级前备份 `agent.key`，因为它不可从云端恢复。全自动接管状态保存在 `auto-takeover.json`（默认与 `license_file` 同目录），升级时一并保留。
+升级到 1.0.0 时，服务端与设备代理必须一起升级；全自动接管命令需要 1.0.0 代理。设备端不要删除 `agent.key`；如果必须先升级服务端，可临时设置 `allow_legacy_agent: true`，所有代理升级后再关闭。升级前备份 `agent.key`，因为它不可从云端恢复。全自动接管状态保存在 `auto-takeover.json`（默认与 `license_file` 同目录），升级时一并保留。
 
 ### 12.3 设备代理
 
@@ -332,7 +332,7 @@ Windows 端由 `DJI4SIMAgent` 计划任务运行。替换 `dji4sim-agent.exe` �
 - VPS 只让 nginx 暴露 HTTPS，`127.0.0.1:8090` 不对公网开放；部署后可运行 `deploy/linux/harden-firewall.sh`。
 - 本机默认强制环回监听；只有显式 `-allow-lan` 才会监听非环回地址。可运行 `deploy/windows/Harden-Windows-Firewall.ps1` 阻止本地服务端口入站。
 - 当前主机的 Windows Defender Firewall 服务（`MpsSvc`）处于禁用状态，因此防火墙脚本未实际写入规则；启用前必须确认 SSH/RDP/远控端口，必要时使用 `-EnableFirewall`。
-- 当前 0.4.0 继续要求每设备 Ed25519 签名握手/请求，并启用防重放；`agent.key` 按机密文件保护。
+- 当前 1.0.0 继续要求每设备 Ed25519 签名握手/请求，并启用防重放；`agent.key` 按机密文件保护。
 - 全自动接管开启时会自动切换 `usbnet=1` 并保持 TUN 代理；关闭接管不会自动切回模式或停止代理。开启期间手动切非 1 模式或停止 TUN 代理会被 409 拒绝，避免冲突。
 - 新生成的 `server.json` 默认 `secure_cookies: true`；HTTPS 反向代理不可省略。
 - 授权是主机/应用层门禁，本机管理员、AT 直接访问、刷机可以绕过；不是基带数据面不可绕过锁定。

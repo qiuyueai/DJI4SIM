@@ -491,7 +491,7 @@ func discoverDJIUSBDevice() *usbDeviceStatus {
 	for _, block := range strings.Split(string(out), "\n\n") {
 		vendorID, okVendor := intProperty(block, "idVendor")
 		productID, okProduct := intProperty(block, "idProduct")
-		if !okVendor || !okProduct || vendorID != 0x2ca3 {
+		if !okVendor || !okProduct || !isSupportedUSBATDevice(vendorID, productID) {
 			continue
 		}
 		if device == nil {
@@ -530,10 +530,31 @@ func discoverDJIUSBDevice() *usbDeviceStatus {
 	sort.SliceStable(device.Interfaces, func(i, j int) bool {
 		return device.Interfaces[i].Number < device.Interfaces[j].Number
 	})
-	if allVendorSpecific(device.Interfaces) {
-		device.Mode = "vendor-specific QMI/diagnostic mode"
-	}
+	device.Mode = usbDeviceModeLabel(device.Interfaces)
 	return device
+}
+
+func usbDeviceModeLabel(interfaces []usbInterfaceStatus) string {
+	if len(interfaces) == 0 {
+		return "vendor-specific USB mode"
+	}
+	hasVendorSpecific := false
+	hasECM := false
+	for _, iface := range interfaces {
+		if iface.Class == 255 {
+			hasVendorSpecific = true
+		}
+		if iface.Class == 2 && iface.Subclass == 6 {
+			hasECM = true
+		}
+	}
+	if hasVendorSpecific && hasECM {
+		return "USB AT + ECM network mode"
+	}
+	if allVendorSpecific(interfaces) {
+		return "vendor-specific QMI/diagnostic mode"
+	}
+	return "vendor-specific USB mode"
 }
 
 func allVendorSpecific(interfaces []usbInterfaceStatus) bool {
@@ -943,7 +964,10 @@ func (a *app) usbATStatus() (modem.DeviceStatus, error) {
 	copsResp, _ := a.usbAT.Command("AT+COPS?", 3*time.Second)
 	qccidResp, _ := a.usbAT.Command("AT+QCCID", 3*time.Second)
 	cimiResp, _ := a.usbAT.Command("AT+CIMI", 3*time.Second)
+	cgsnResp, _ := a.usbAT.Command("AT+CGSN", 3*time.Second)
+	cgattResp, _ := a.usbAT.Command("AT+CGATT?", 3*time.Second)
 	qnwinfoResp, _ := a.usbAT.Command("AT+QNWINFO", 3*time.Second)
+	qcsqResp, _ := a.usbAT.Command("AT+QCSQ", 3*time.Second)
 	usbnetResp, _ := a.usbAT.Command(`AT+QCFG="usbnet"`, 3*time.Second)
 
 	if cpinErr != nil {
@@ -952,11 +976,13 @@ func (a *app) usbATStatus() (modem.DeviceStatus, error) {
 
 	regStatus := firstNonZeroRegistration(ceregResp, cregResp)
 	mode, duplex, band, channel := parseUSBATQNWInfo(qnwinfoResp)
+	rsrp, rsrq, hasSignalDetail := parseUSBATQCSQ(qcsqResp)
 	usbnetMode := -1
 	if parsedMode, err := strconv.Atoi(parseUSBNetMode(usbnetResp)); err == nil {
 		usbnetMode = parsedMode
 	}
 	status := modem.DeviceStatus{
+		IMEI:          parseUSBATIMEI(cgsnResp),
 		Firmware:      parseUSBATFirmware(firmwareResp),
 		ICCID:         parseUSBATPrefixed(qccidResp, "+QCCID:"),
 		IMSI:          parseUSBATIMSI(cimiResp),
@@ -965,11 +991,16 @@ func (a *app) usbATStatus() (modem.DeviceStatus, error) {
 		SignalDBM:     parseUSBATCSQDBM(csqResp),
 		RegStatus:     regStatus,
 		RegStatusText: registrationText(regStatus),
+		PSAttached:    parseUSBATCGATT(cgattResp),
 		NetworkMode:   mode,
 		NetworkDuplex: duplex,
 		RadioBand:     band,
 		RadioChannel:  channel,
 		USBNetMode:    usbnetMode,
+	}
+	if hasSignalDetail {
+		status.SignalRSRP = rsrp
+		status.SignalRSRQ = rsrq
 	}
 	if status.Operator == "" && strings.Contains(copsResp, "CHN-UNICOM") {
 		status.Operator = "CHN-UNICOM"
@@ -1023,6 +1054,46 @@ func parseUSBATIMSI(resp string) string {
 		}
 	}
 	return ""
+}
+
+func parseUSBATIMEI(resp string) string {
+	for _, line := range splitATLines(resp) {
+		if len(line) != 15 {
+			continue
+		}
+		if _, err := strconv.ParseUint(line, 10, 64); err == nil {
+			return line
+		}
+	}
+	return ""
+}
+
+func parseUSBATCGATT(resp string) bool {
+	re := regexp.MustCompile(`(?i)\+CGATT:\s*(\d+)`)
+	match := re.FindStringSubmatch(resp)
+	return len(match) == 2 && match[1] == "1"
+}
+
+// parseUSBATQCSQ reads the LTE signal values reported by QDC507:
+// +QCSQ: "LTE",<rssi>,<rsrp>,<sinr>,<rsrq>
+func parseUSBATQCSQ(resp string) (rsrp int, rsrq int, ok bool) {
+	line := parseUSBATPrefixed(resp, "+QCSQ:")
+	if line == "" {
+		return 0, 0, false
+	}
+	parts := strings.Split(line, ",")
+	if len(parts) < 5 || !strings.Contains(strings.ToUpper(parts[0]), "LTE") {
+		return 0, 0, false
+	}
+	rsrp, err := strconv.Atoi(strings.TrimSpace(parts[2]))
+	if err != nil || rsrp < -140 || rsrp > -40 {
+		return 0, 0, false
+	}
+	rsrq, err = strconv.Atoi(strings.TrimSpace(parts[4]))
+	if err != nil || rsrq < -30 || rsrq > 0 {
+		return 0, 0, false
+	}
+	return rsrp, rsrq, true
 }
 
 func parseUSBATCSQDBM(resp string) int {

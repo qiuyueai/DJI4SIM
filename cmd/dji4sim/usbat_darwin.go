@@ -18,14 +18,11 @@ import (
 	"unsafe"
 )
 
-const (
-	djiUSBVendorID  = 0x2ca3
-	djiUSBProductID = 0x4006
-)
-
 type usbAT struct {
 	ctx         *C.libusb_context
 	handle      *C.libusb_device_handle
+	vendorID    uint16
+	productID   uint16
 	iface       int
 	endpointIn  byte
 	endpointOut byte
@@ -43,43 +40,51 @@ func openDJIUSBAT() (*usbAT, error) {
 	if rc := C.libusb_init(&ctx); rc != 0 {
 		return nil, fmt.Errorf("libusb init: %s", usbErrorName(rc))
 	}
-	handle := C.libusb_open_device_with_vid_pid(ctx, djiUSBVendorID, djiUSBProductID)
-	if handle == nil {
-		C.libusb_exit(ctx)
-		return nil, errors.New("DJI USB AT device 2ca3:4006 not found")
-	}
-	candidates, err := usbATCandidates(handle)
-	if err != nil {
-		C.libusb_close(handle)
-		C.libusb_exit(ctx)
-		return nil, err
-	}
+	found := false
 	var lastErr error
-	for _, candidate := range candidates {
-		if rc := C.libusb_claim_interface(handle, C.int(candidate.iface)); rc != 0 {
-			lastErr = fmt.Errorf("claim USB AT interface %d: %s", candidate.iface, usbErrorName(rc))
+	for _, id := range supportedUSBATDeviceIDs {
+		handle := C.libusb_open_device_with_vid_pid(ctx, C.uint16_t(id.vendorID), C.uint16_t(id.productID))
+		if handle == nil {
 			continue
 		}
-		dev := &usbAT{
-			ctx:         ctx,
-			handle:      handle,
-			iface:       candidate.iface,
-			endpointIn:  candidate.endpointIn,
-			endpointOut: candidate.endpointOut,
+		found = true
+		candidates, err := usbATCandidates(handle)
+		if err != nil {
+			lastErr = err
+			C.libusb_close(handle)
+			continue
 		}
-		if response, err := dev.Command("AT", 900*time.Millisecond); err == nil && atProbeSucceeded(response) {
-			return dev, nil
-		} else {
-			if err == nil {
-				err = fmt.Errorf("unexpected AT probe response %q", response)
+		for _, candidate := range candidates {
+			if rc := C.libusb_claim_interface(handle, C.int(candidate.iface)); rc != 0 {
+				lastErr = fmt.Errorf("claim USB AT interface %d: %s", candidate.iface, usbErrorName(rc))
+				continue
 			}
-			lastErr = fmt.Errorf("probe USB AT interface %d out 0x%02x in 0x%02x: %w",
-				candidate.iface, candidate.endpointOut, candidate.endpointIn, err)
+			dev := &usbAT{
+				ctx:         ctx,
+				handle:      handle,
+				vendorID:    uint16(id.vendorID),
+				productID:   uint16(id.productID),
+				iface:       candidate.iface,
+				endpointIn:  candidate.endpointIn,
+				endpointOut: candidate.endpointOut,
+			}
+			if response, err := dev.Command("AT", 900*time.Millisecond); err == nil && atProbeSucceeded(response) {
+				return dev, nil
+			} else {
+				if err == nil {
+					err = fmt.Errorf("unexpected AT probe response %q", response)
+				}
+				lastErr = fmt.Errorf("probe USB AT interface %d out 0x%02x in 0x%02x: %w",
+					candidate.iface, candidate.endpointOut, candidate.endpointIn, err)
+			}
+			C.libusb_release_interface(handle, C.int(candidate.iface))
 		}
-		C.libusb_release_interface(handle, C.int(candidate.iface))
+		C.libusb_close(handle)
 	}
-	C.libusb_close(handle)
 	C.libusb_exit(ctx)
+	if !found {
+		return nil, fmt.Errorf("supported USB AT device not found (%s)", supportedUSBATDeviceList())
+	}
 	if lastErr != nil {
 		return nil, lastErr
 	}
@@ -102,6 +107,11 @@ func usbATCandidates(handle *C.libusb_device_handle) ([]usbATCandidate, error) {
 	for _, intf := range interfaces {
 		altsettings := unsafe.Slice(intf.altsetting, int(intf.num_altsetting))
 		for _, alt := range altsettings {
+			// Only vendor-specific interfaces can carry the AT bridge. Avoid
+			// claiming CDC ECM/RNDIS interfaces that carry host networking.
+			if byte(alt.bInterfaceClass) != 0xff {
+				continue
+			}
 			var endpointIn, endpointOut byte
 			endpoints := unsafe.Slice(alt.endpoint, int(alt.bNumEndpoints))
 			for _, ep := range endpoints {
@@ -295,8 +305,8 @@ func (u *usbAT) Description() string {
 	if u == nil {
 		return "USB AT"
 	}
-	return fmt.Sprintf("USB AT · 2ca3:4006 interface %d out 0x%02x in 0x%02x",
-		u.iface, u.endpointOut, u.endpointIn)
+	return fmt.Sprintf("USB AT · %04x:%04x interface %d out 0x%02x in 0x%02x",
+		u.vendorID, u.productID, u.iface, u.endpointOut, u.endpointIn)
 }
 
 func (u *usbAT) bulkWriteLocked(endpoint byte, payload []byte, timeout time.Duration) error {

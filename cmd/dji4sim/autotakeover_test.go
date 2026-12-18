@@ -58,6 +58,10 @@ func postAutoTakeover(t *testing.T, baseURL string, enabled bool) autoTakeoverSt
 }
 
 func TestAutoTakeoverPersistsAndRebuildsEndpoint(t *testing.T) {
+	// Linux CI has no bundled Clash core; keep the proxy step skipped so the
+	// test expects the documented "partial" phase deterministically.
+	t.Setenv("DJI4SIM_CLASH_BIN", "")
+	t.Setenv("PATH", t.TempDir())
 	dir := t.TempDir()
 	stateFile := filepath.Join(dir, "auto-takeover.json")
 	app := newDemoApp()

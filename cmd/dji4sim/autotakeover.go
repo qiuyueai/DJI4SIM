@@ -228,6 +228,7 @@ func (a *app) applyAutoTakeover() {
 	} else if modulePending {
 		steps[2].Status = "pending"
 		steps[2].Detail = "等待 USB 重新枚举后自动启动"
+		phase = "applying"
 	} else {
 		proxyStep := a.reconcileAutoTakeoverProxy()
 		steps[2] = proxyStep

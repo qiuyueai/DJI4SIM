@@ -68,6 +68,10 @@ xattr -dr com.apple.quarantine ./dji4sim ./bin ./lib
 
 终端只显示启动、停止和错误摘要，不会持续刷出底层 USB 日志。
 
+## Clash 代理
+
+发行包已内置 mihomo 核心，无需另行安装。打开“设备”页上传 Clash/mihomo YAML 配置后即可启动代理；示例配置在解压目录的 proxy/config.example.yaml。
+
 ## 当前限制
 
 - 支持 macOS 13 Ventura 至 macOS 26 Tahoe；当前发行包仅支持 Apple Silicon，不支持 Intel Mac。
