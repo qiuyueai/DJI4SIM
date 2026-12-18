@@ -665,7 +665,9 @@ func (a *Agent) executeAndReport(ctx context.Context, command AgentCommand) {
 		a.logger.Printf("report command %s (%s) result: %v", command.Type, command.ID, postErr)
 	}
 	if ok && (command.Type == CommandAutoMode || command.Type == CommandSMSMode ||
-		command.Type == CommandUSBNet || command.Type == CommandRebootModule) {
+		command.Type == CommandUSBNet || command.Type == CommandRebootModule ||
+		command.Type == CommandProxySubscription || command.Type == CommandProxySubRefresh ||
+		command.Type == CommandProxySubClear) {
 		a.forceNetwork = true
 	}
 }
@@ -794,6 +796,19 @@ func (a *Agent) executeCommand(ctx context.Context, command AgentCommand) (strin
 		return a.postLocal(commandCtx, "/api/proxy/on", nil)
 	case CommandProxyOff:
 		return a.postLocal(commandCtx, "/api/proxy/off", nil)
+	case CommandProxySubscription:
+		payload := map[string]any{"url": strings.TrimSpace(stringArgValue(command.Args, "url"))}
+		if _, ok := command.Args["interval_minutes"]; ok {
+			payload["interval_minutes"] = command.Args["interval_minutes"]
+		}
+		if value, ok := command.Args["auto_update"].(bool); ok {
+			payload["auto_update"] = value
+		}
+		return a.postLocal(commandCtx, "/api/proxy/subscription", payload)
+	case CommandProxySubRefresh:
+		return a.postLocal(commandCtx, "/api/proxy/subscription/refresh", nil)
+	case CommandProxySubClear:
+		return a.doLocal(commandCtx, http.MethodDelete, "/api/proxy/subscription", nil)
 	case CommandWiFiProbe:
 		return a.postLocal(commandCtx, "/api/wifi/probe", nil)
 	case CommandAutoTakeoverOn:

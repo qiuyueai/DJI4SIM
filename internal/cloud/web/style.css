@@ -581,6 +581,37 @@ input::placeholder {
   font-size: 13px;
 }
 
+.proxy-sub-block {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, #e2e8f0);
+}
+
+.proxy-sub-block .card-head {
+  margin-bottom: 4px;
+}
+
+.proxy-sub-block h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.proxy-sub-block .hint {
+  margin: 0 0 8px;
+}
+
+.proxy-sub-block .form-row {
+  flex-wrap: wrap;
+}
+
+.proxy-sub-block .form-row input[type="password"] {
+  flex: 1 1 260px;
+}
+
+.proxy-sub-block .form-row input[type="number"] {
+  flex: 0 0 90px;
+}
+
 .form-row {
   display: flex;
   gap: 8px;

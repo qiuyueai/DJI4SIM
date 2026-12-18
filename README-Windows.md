@@ -123,7 +123,7 @@ Windows 端 `agent.json` 中的 `server_url` 应设置为实际 HTTPS 地址，�
 - eSIM 下载、启用和删除仅对兼容的实体 eUICC 有效；普通 SIM 卡不提供 eSIM 功能。eUICC 操作会修改卡片数据，Profile 删除通常不可撤销。
 - 不修改模块固件、不修改 IMEI/ICCID。USB 模式切换可能导致模块重新枚举。
 - 已实际探测：QDC507 固件不支持 `AT+QWIFICFG`，当前 Windows 主机没有无线网卡，`netsh wlan start hostednetwork` 失败；当前硬件无法开启 AP。代码仍提供探测和尝试接口。
-- 0.3.0 起云端默认要求设备 Ed25519 签名握手与请求签名；1.0.0 新增全自动接管命令，需要服务端和设备代理同步升级到 1.0.0。旧代理临时迁移可设置 `allow_legacy_agent: true`。
+- 0.3.0 起云端默认要求设备 Ed25519 签名握手与请求签名；1.1.0 新增全自动接管命令，需要服务端和设备代理同步升级到 1.1.0。旧代理临时迁移可设置 `allow_legacy_agent: true`。
 - 设备信息页、全自动接管开关、Clash/mihomo 开关和 Wi-Fi 探测已加入本机/云端控制台；Clash 需要外部核心、YAML 配置和 TUN 驱动。
 - 授权门禁属于主机/应用层控制，具备本机管理员权限或直接 AT 访问的设备仍可绕过。
 
@@ -139,7 +139,7 @@ Windows 端 `agent.json` 中的 `server_url` 应设置为实际 HTTPS 地址，�
 4. 授权失败：确认设备码已在云端启用、代理正在运行，且服务器与 Windows 时钟准确。
 5. eSIM 报“未发现任何 eUICC”：检查 SIM 卡槽中是实体 eUICC/eSIM 还是普通 SIM；普通 SIM 不支持此功能。
 6. Web 页面打不开：确认本机主程序正在运行、端口 `7575` 未被占用、只在本机地址访问。
-7. 云端日志出现 `signed agent request required` 或 `invalid agent handshake signature`：升级服务端和代理到 1.0.0 并确认 `agent.key` 存在且可读写；临时迁移才使用 `allow_legacy_agent: true`。
+7. 云端日志出现 `signed agent request required` 或 `invalid agent handshake signature`：升级服务端和代理到 1.1.0 并确认 `agent.key` 存在且可读写；临时迁移才使用 `allow_legacy_agent: true`。
 8. Clash 启动失败：在“设备”页检查核心/配置路径和日志；确认 `allow-lan: false`、环回 controller、已安装 `wintun.dll` 并以 SYSTEM/管理员权限运行。
 9. 主机 Wi-Fi/AP 不可用：当前参考硬件没有无线网卡，模块也不支持 `AT+QWIFICFG`；这不是配置问题。
 

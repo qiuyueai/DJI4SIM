@@ -40,6 +40,9 @@
     proxy_status: "读取代理状态",
     proxy_on: "启动 Clash 代理",
     proxy_off: "停止 Clash 代理",
+    proxy_subscription: "配置 Clash 订阅",
+    proxy_subscription_refresh: "刷新 Clash 订阅",
+    proxy_subscription_clear: "清除 Clash 订阅",
     wifi_probe: "探测 Wi-Fi 能力",
     auto_takeover_on: "开启全自动接管",
     auto_takeover_off: "关闭全自动接管",
@@ -54,6 +57,9 @@
     wifi_probe: "📶",
     proxy_on: "🛰️",
     proxy_off: "⏹️",
+    proxy_subscription: "🔗",
+    proxy_subscription_refresh: "🔄",
+    proxy_subscription_clear: "🧹",
     refresh_sms: "🔄",
     clear_module_sms: "🧹",
     reboot_module: "♻️",
@@ -201,6 +207,7 @@
     if (command.type === "esim_switch" && args.iccid) return `${base}：${args.iccid}`;
     if (command.type === "esim_rename" && args.iccid) return `${base}：${args.iccid}`;
     if (command.type === "usbnet" && args.mode !== undefined) return `${base}（模式 ${args.mode}）`;
+    if (command.type === "proxy_subscription" && args.url) { try { return `${base}：${new URL(args.url).host}`; } catch { return base; } }
     return base;
   }
 
@@ -659,7 +666,7 @@
         }
       }
     } else if (takeoverDetail) {
-      takeoverDetail.textContent = "等待设备端 1.0.0 上报全自动接管状态。";
+      takeoverDetail.textContent = "等待设备端 1.1.0 上报全自动接管状态。";
     }
     setCloudSwitch(
       toggleTakeover,
@@ -731,7 +738,40 @@
       proxyLabel.textContent = proxyStateText;
       proxyLabel.className = `state-pill ${proxyTone}`;
     }
+    renderSubscriptionControls(device, telemetry, controllable);
   }
+
+  function renderSubscriptionControls(device, telemetry, controllable) {
+    const form = $("#proxy-sub-form");
+    if (!form) return;
+    const info = telemetry.device_info && typeof telemetry.device_info === "object" ? telemetry.device_info : {};
+    const sub = info.subscription && typeof info.subscription === "object" ? info.subscription : null;
+    const stateLabel = $("#proxy-sub-state");
+    const summary = $("#proxy-sub-summary");
+    const urlInput = $("#proxy-sub-url");
+    const interval = $("#proxy-sub-interval");
+    const disabled = !controllable;
+    if (stateLabel) {
+      stateLabel.textContent = !sub ? "未上报" : (sub.has_url ? (sub.last_error ? "更新失败" : "已配置") : "未配置");
+    }
+    if (sub && interval && document.activeElement !== interval) interval.value = String(sub.interval_minutes || 60);
+    if (urlInput && sub && sub.has_url && urlInput.value.trim() === "" && document.activeElement !== urlInput) {
+      urlInput.value = "(已保存，不回显)";
+    }
+    if (summary) {
+      if (!sub) summary.textContent = "等待设备端上报 Clash 订阅状态。";
+      else if (!sub.has_url) summary.textContent = "尚未配置订阅；填写 Clash/mihomo 订阅链接后设备会下载并定时更新。";
+      else {
+        const parts = [`订阅主机 ${sub.url_host || "--"}`];
+        parts.push(`每 ${sub.interval_minutes || 10} 分钟自动更新${sub.auto_update ? "" : "（已关闭）"}`);
+        if (sub.updated_at) parts.push(`最近更新 ${formatRelative(sub.updated_at)}`);
+        if (sub.last_error) parts.push(`错误：${sub.last_error}`);
+        summary.textContent = parts.join(" · ");
+      }
+    }
+    for (const node of form.querySelectorAll("input, button")) node.disabled = disabled;
+  }
+
 
   function renderActions(online, takeoverEnabled = false) {
     const grid = $("#action-grid");
@@ -1126,6 +1166,29 @@
     }
   }
 
+  async function submitProxySubscription(event) {
+    event.preventDefault();
+    const urlInput = $("#proxy-sub-url");
+    const raw = (urlInput && urlInput.value || "").trim();
+    if (!raw || raw === "(已保存，不回显)") {
+      toast("请填写新的 Clash 订阅 URL", "error");
+      return;
+    }
+    const interval = Math.max(1, Math.min(1440, Number($("#proxy-sub-interval")?.value || 60) || 60));
+    const ok = await queueCommand("proxy_subscription", { url: raw, interval_minutes: interval, auto_update: true }, "保存 Clash 订阅？设备端会立即下载订阅内容并替换代理配置，之后按间隔自动更新。");
+    if (ok) toast("订阅命令已排队，等待设备端下载", "ok");
+  }
+
+  async function refreshProxySubscription() {
+    const ok = await queueCommand("proxy_subscription_refresh", undefined, "让设备端立即重新下载订阅并替换 Clash 配置？");
+    if (ok) toast("订阅刷新命令已排队", "ok");
+  }
+
+  async function clearProxySubscription() {
+    const ok = await queueCommand("proxy_subscription_clear", undefined, "清除设备端 Clash 订阅？已下载的 config.yaml 会保留。");
+    if (ok) toast("订阅清除命令已排队", "ok");
+  }
+
   async function toggleProxyQuick() {
     const device = state.detail;
     if (!device) return;
@@ -1368,6 +1431,9 @@
     void toggleTakeoverQuick();
   });
 
+  $("#proxy-sub-form").addEventListener("submit", (event) => { void submitProxySubscription(event); });
+  $("#proxy-sub-refresh").addEventListener("click", () => { void refreshProxySubscription(); });
+  $("#proxy-sub-clear").addEventListener("click", () => { void clearProxySubscription(); });
   $("#proxy-toggle").addEventListener("click", () => {
     void toggleProxyQuick();
   });

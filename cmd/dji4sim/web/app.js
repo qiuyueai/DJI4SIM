@@ -13,6 +13,8 @@ let autoTakeoverBusy = false;
 let autoTakeoverStatus = null;
 let proxyStatus = null;
 let proxyBusy = false;
+let proxySubscriptionStatus = null;
+let proxySubscriptionBusy = false;
 let deviceInfoTimer = null;
 let deviceInfoInFlight = false;
 let statusInFlight = false;
@@ -1143,6 +1145,80 @@ function renderProxyControls() {
   }
 }
 
+async function saveProxySubscription(url, intervalMinutes, autoUpdate) {
+  if (proxySubscriptionBusy) return;
+  proxySubscriptionBusy = true;
+  try {
+    const result = await api("/api/proxy/subscription", {
+      method: "POST",
+      body: JSON.stringify({ url, interval_minutes: intervalMinutes, auto_update: autoUpdate }),
+    });
+    renderProxySubscription(result.subscription || null);
+    const input = $("#proxy-subscription-url");
+    if (input) input.value = "(已保存，不回显)";
+    notice(result.ok ? "订阅已保存并更新" : `订阅更新失败：${result.last_error || "未知错误"}`);
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    proxySubscriptionBusy = false;
+  }
+}
+
+function renderProxySubscription(status) {
+  proxySubscriptionStatus = status || null;
+  const grid = $("#proxy-subscription-status");
+  const message = $("#proxy-subscription-message");
+  const input = $("#proxy-subscription-url");
+  const interval = $("#proxy-subscription-interval");
+  if (!grid) return;
+  if (!status) {
+    grid.replaceChildren();
+    if (message) message.textContent = "尚未读取订阅状态";
+    return;
+  }
+  const rows = [];
+  const add = (label, value) => {
+    const cell = document.createElement("div");
+    cell.className = "diagnostic-cell";
+    const l = document.createElement("span");
+    l.className = "diagnostic-label";
+    l.textContent = label;
+    const v = document.createElement("strong");
+    v.textContent = value;
+    cell.append(l, v);
+    rows.push(cell);
+  };
+  add("订阅状态", status.has_url ? "已配置" : "未配置");
+  add("订阅主机", status.url_host || "--");
+  add("更新间隔", `${status.interval_minutes || 10} 分钟`);
+  add("自动更新", status.auto_update ? "开启" : "关闭");
+  add("最近更新", status.updated_at ? new Date(status.updated_at).toLocaleString() : "--");
+  add("下次更新", status.next_update_at ? new Date(status.next_update_at).toLocaleString() : "--");
+  add("最近结果", status.last_error ? "失败" : (status.last_status ? `HTTP ${status.last_status} · ${status.last_bytes || 0} 字节` : "--"));
+  grid.replaceChildren(...rows);
+  if (status.has_url && status.auto_update && status.updated_at) {
+    if (input && input.value.trim() === "" && !document.activeElement?.matches?.("#proxy-subscription-url")) {
+      input.value = "(已保存，不回显)";
+    }
+  }
+  if (interval) interval.value = String(status.interval_minutes || 60);
+  if (message) {
+    message.textContent = status.last_error
+      ? `订阅更新失败：${status.last_error}`
+      : (status.has_url ? "订阅已配置；设备会按间隔自动下载最新配置。" : "尚未配置订阅；可填写 Clash 订阅链接。");
+  }
+}
+
+async function loadProxySubscription() {
+  try {
+    renderProxySubscription(await api("/api/proxy/subscription"));
+  } catch (error) {
+    if ($("#proxy-subscription-message")) {
+      $("#proxy-subscription-message").textContent = `读取订阅状态失败：${error.message}`;
+    }
+  }
+}
+
 function renderProxyStatus(status) {
   proxyStatus = status || null;
   const running = Boolean(status && status.running);
@@ -1220,6 +1296,7 @@ async function loadDeviceInfo(options = {}) {
     renderModuleInfo(status || {});
     renderHostInterfaces(info.host ? info.host.interfaces : []);
     renderProxyStatus(info.proxy || null);
+    renderProxySubscription(info.subscription || null);
     renderWifiStatus(info.wifi || {});
     renderAutoTakeover(takeover || info.auto_takeover || null);
     label.textContent = `设备信息已更新 · 演示模式 ${info.demo ? "开启" : "关闭"}`;
@@ -1233,7 +1310,12 @@ async function loadDeviceInfo(options = {}) {
 
 async function loadProxyStatus() {
   try {
-    renderProxyStatus(await api("/api/proxy/status"));
+    const [status, subscription] = await Promise.all([
+      api("/api/proxy/status"),
+      api("/api/proxy/subscription"),
+    ]);
+    renderProxyStatus(status);
+    renderProxySubscription(subscription);
   } catch (error) {
     $("#proxy-status").textContent = `读取代理状态失败：${error.message}`;
     notice(`读取代理状态失败：${error.message}`, "error");
@@ -1913,6 +1995,53 @@ $("#usbnet-mode-3").addEventListener("click", () => setUSBNetMode(3));
 $("#reboot-module").addEventListener("click", rebootModule);
 $("#refresh-device").addEventListener("click", () => void loadDeviceInfo());
 $("#proxy-refresh").addEventListener("click", () => void loadProxyStatus());
+$("#proxy-subscription-submit").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = $("#proxy-subscription-url");
+  const url = (input && input.value || "").trim();
+  if (!url || url === "(已保存，不回显)") {
+    notice("请填写新的订阅 URL");
+    return;
+  }
+  await saveProxySubscription(url, Number($("#proxy-subscription-interval")?.value || 60), true);
+});
+$("#proxy-subscription-refresh").addEventListener("click", async () => {
+  if (proxySubscriptionBusy) return;
+  proxySubscriptionBusy = true;
+  try {
+    const result = await api("/api/proxy/subscription/refresh", { method: "POST", body: JSON.stringify({}) });
+    renderProxySubscription(result.subscription || null);
+    notice(result.ok ? "订阅配置已更新" : `订阅更新失败：${result.last_error || "未知错误"}`);
+  } catch (error) {
+    notice(error.message);
+    await loadProxySubscription();
+  } finally {
+    proxySubscriptionBusy = false;
+  }
+});
+$("#proxy-subscription-clear").addEventListener("click", async () => {
+  const confirmed = await showModal({
+    title: "清除 Clash 订阅",
+    message: "清除后设备不再自动下载订阅配置；已下载的 config.yaml 会保留。",
+    confirmLabel: "清除订阅",
+    danger: true,
+  });
+  if (!confirmed) return;
+  if (proxySubscriptionBusy) return;
+  proxySubscriptionBusy = true;
+  try {
+    const result = await api("/api/proxy/subscription", { method: "DELETE" });
+    renderProxySubscription(result.subscription || null);
+    const input = $("#proxy-subscription-url");
+    if (input) input.value = "";
+    notice("订阅已清除");
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    proxySubscriptionBusy = false;
+  }
+});
+
 $("#takeover-toggle").addEventListener("click", () => {
   void setAutoTakeoverEnabled(!autoTakeoverEnabled);
 });

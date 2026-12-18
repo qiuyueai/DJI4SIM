@@ -285,7 +285,7 @@ auto_takeover_on, auto_takeover_off, auto_takeover_status
 
 ### 6.3 版本要求
 
-云端命令需要服务端和设备代理同时升级到 **1.0.0 或更高版本**。0.3.0 起默认强制设备 Ed25519 签名握手与请求签名；旧代理会在握手阶段被拒绝。全自动接管命令需要 1.0.0 代理，旧的 0.3.0 已签名代理仍可执行原有命令，但无法执行接管开关。
+云端命令需要服务端和设备代理同时升级到 **1.1.0 或更高版本**。0.3.0 起默认强制设备 Ed25519 签名握手与请求签名；旧代理会在握手阶段被拒绝。全自动接管命令需要 1.1.0 代理，旧的 0.3.0 已签名代理仍可执行原有命令，但无法执行接管开关。
 
 迁移期间如需临时允许旧代理接入，可在服务端 `server.json` 中设置：
 
@@ -318,7 +318,7 @@ auto_takeover_on, auto_takeover_off, auto_takeover_status
 
 ### 签名握手或代理请求被拒绝
 
-- 服务端日志出现 `invalid agent handshake signature`、`invalid agent request signature` 或 `signed agent request required` 时，确认服务端与代理都是 1.0.0 或更高版本；
+- 服务端日志出现 `invalid agent handshake signature`、`invalid agent request signature` 或 `signed agent request required` 时，确认服务端与代理都是 1.1.0 或更高版本；
 - 检查 `agent_key_file`（默认在 `license_file` 同目录的 `agent.key`）是否可读、可写，且没有被复制到不同设备；
 - 如果设备密钥文件丢失，先停用云端设备授权，再调用 `POST /api/devices/{id}/reset-key`，删除旧 `agent.key` 后重新握手；
 - 迁移窗口临时允许旧代理时，服务端 `allow_legacy_agent` 可以设为 `true`；不要在完成升级后继续保留；

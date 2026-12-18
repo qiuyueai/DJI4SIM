@@ -4,7 +4,7 @@
 
 > 平台支持：服务端支持 Linux x86_64（推荐，systemd）和 Windows；设备代理支持 Windows 和 Linux x86_64。Linux 是云端服务端与代理的正式支持平台。
 
-> 当前协议版本：**1.0.0**。云端控制台在设备详情顶部显示“快捷接管”开关、图标化操作按钮和接管步骤。
+> 当前协议版本：**1.1.0**。云端控制台在设备详情顶部显示“快捷接管”开关、图标化操作按钮和接管步骤。
 
 ## 1. 组成
 
@@ -34,7 +34,7 @@
 - 服务端与代理均为 Go 纯标准库实现。
 - 管理控制台登录（PBKDF2 口令哈希、服务端会话、CSRF 保护）。
 - 设备每 5 秒轮询云端，遥测默认 30 秒上报；`GET /api/network` 较重，设备端缓存 2 分钟，模式切换后强制刷新。
-- 0.3.0 的已签名握手/请求、时间戳窗口、nonce 防重放、公钥绑定和不匹配密钥拒绝均已有单元测试；1.0.0 的 `auto_takeover_on/off/status` 已加入协议/代理路径测试；旧认证只通过显式 `allow_legacy_agent` 迁移开关开放。
+- 0.3.0 的已签名握手/请求、时间戳窗口、nonce 防重放、公钥绑定和不匹配密钥拒绝均已有单元测试；1.1.0 的 `auto_takeover_on/off/status` 已加入协议/代理路径测试；旧认证只通过显式 `allow_legacy_agent` 迁移开关开放。
 - 远程命令白名单：`auto_mode`、`sms_mode`、`usbnet`、`reboot_module`、`refresh_sms`、`clear_module_sms`、`network_check`、`at`、`sms_send`、`call_status`、`call_dial`、`call_answer`、`call_hangup`、`esim_list`、`esim_download`、`esim_delete`、`esim_switch`、`esim_rename`、`proxy_status`、`proxy_on`、`proxy_off`、`wifi_probe`、`auto_takeover_on`、`auto_takeover_off`、`auto_takeover_status`。
 - 已验证远程 AT（`AT+CSQ`，返回 `+CSQ: 25,99`）和远程“刷新短信”。
 - 已用 headless Edge 实测登录、设备渲染、页面按钮，以及“设备授权”新增/删除临时设备码。
@@ -171,7 +171,7 @@ sudo /usr/local/bin/dji4sim-cloud init \
 }
 ```
 
-旧代理迁移只能临时把 `allow_legacy_agent` 设为 `true`；当前 1.0.0 仍默认要求设备签名握手。`auto_takeover_*` 命令需要 1.0.0 代理；0.3.0 已签名代理仍可执行原有命令。signed agent identity 的详细说明见 [SECURITY.md](../SECURITY.md)。
+旧代理迁移只能临时把 `allow_legacy_agent` 设为 `true`；当前 1.1.0 仍默认要求设备签名握手。`auto_takeover_*` 命令需要 1.1.0 代理；0.3.0 已签名代理仍可执行原有命令。signed agent identity 的详细说明见 [SECURITY.md](../SECURITY.md)。
 
 建议目录和文件权限：
 

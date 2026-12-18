@@ -50,14 +50,15 @@ type wifiInformation struct {
 }
 
 type deviceInformation struct {
-	Host      hostInformation    `json:"host"`
-	Proxy     netproxy.Status    `json:"proxy"`
-	WiFi      wifiInformation    `json:"wifi"`
-	Auto      autoTakeoverStatus `json:"auto_takeover"`
-	Demo      bool               `json:"demo"`
-	Port      string             `json:"port,omitempty"`
-	Discovery string             `json:"discovery_error,omitempty"`
-	USBDevice *usbDeviceStatus   `json:"usb_device,omitempty"`
+	Host         hostInformation             `json:"host"`
+	Proxy        netproxy.Status             `json:"proxy"`
+	Subscription netproxy.SubscriptionStatus `json:"subscription"`
+	WiFi         wifiInformation             `json:"wifi"`
+	Auto         autoTakeoverStatus          `json:"auto_takeover"`
+	Demo         bool                        `json:"demo"`
+	Port         string                      `json:"port,omitempty"`
+	Discovery    string                      `json:"discovery_error,omitempty"`
+	USBDevice    *usbDeviceStatus            `json:"usb_device,omitempty"`
 }
 
 func (a *app) initRuntimeFeatures() {
@@ -66,6 +67,7 @@ func (a *app) initRuntimeFeatures() {
 	}
 	if a.proxy == nil {
 		a.proxy = netproxy.NewManager(netproxy.DefaultDir())
+		a.proxy.Subscription().Start()
 	}
 	if a.wifi == nil {
 		a.wifi = hostwifi.NewManager()
@@ -75,6 +77,9 @@ func (a *app) initRuntimeFeatures() {
 func (a *app) shutdownRuntimeFeatures() {
 	if a.proxy == nil {
 		return
+	}
+	if sub := a.proxy.Subscription(); sub != nil {
+		sub.Stop()
 	}
 	if _, err := a.proxy.Stop(); err != nil {
 		log.Printf("stop Clash proxy: %v", err)
@@ -104,14 +109,15 @@ func (a *app) deviceInfo(w http.ResponseWriter, r *http.Request) {
 		wifi.Module = &cached
 	}
 	writeJSON(w, http.StatusOK, deviceInformation{
-		Host:      host,
-		Proxy:     a.proxy.Status(),
-		WiFi:      wifi,
-		Auto:      a.autoTakeoverSnapshot(),
-		Demo:      a.demo,
-		Port:      a.port,
-		Discovery: a.discoveryError,
-		USBDevice: a.currentUSBDevice(),
+		Host:         host,
+		Proxy:        a.proxy.Status(),
+		Subscription: a.proxy.Subscription().Status(),
+		WiFi:         wifi,
+		Auto:         a.autoTakeoverSnapshot(),
+		Demo:         a.demo,
+		Port:         a.port,
+		Discovery:    a.discoveryError,
+		USBDevice:    a.currentUSBDevice(),
 	})
 }
 
@@ -178,6 +184,61 @@ func (a *app) proxyUploadConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": status})
+}
+
+func (a *app) proxySubscriptionStatus(w http.ResponseWriter, _ *http.Request) {
+	a.initRuntimeFeatures()
+	writeJSON(w, http.StatusOK, a.proxy.Subscription().Status())
+}
+
+func (a *app) proxySubscriptionUpdate(w http.ResponseWriter, r *http.Request) {
+	a.initRuntimeFeatures()
+	var body struct {
+		URL             string `json:"url"`
+		IntervalMinutes int    `json:"interval_minutes"`
+		AutoUpdate      *bool  `json:"auto_update"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	auto := true
+	if body.AutoUpdate != nil {
+		auto = *body.AutoUpdate
+	}
+	status, err := a.proxy.Subscription().Set(body.URL, body.IntervalMinutes, auto)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(body.URL) != "" {
+		updated, updateErr := a.proxy.Subscription().Update(r.Context())
+		if updateErr != nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "subscription": status, "last_error": updateErr.Error()})
+			return
+		}
+		status = updated
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "subscription": status})
+}
+
+func (a *app) proxySubscriptionClear(w http.ResponseWriter, _ *http.Request) {
+	a.initRuntimeFeatures()
+	status, err := a.proxy.Subscription().Clear()
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "subscription": status})
+}
+
+func (a *app) proxySubscriptionRefresh(w http.ResponseWriter, r *http.Request) {
+	a.initRuntimeFeatures()
+	status, err := a.proxy.Subscription().Update(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "subscription": status, "last_error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "subscription": status})
 }
 
 func (a *app) wifiStatus(w http.ResponseWriter, r *http.Request) {

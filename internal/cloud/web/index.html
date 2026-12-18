@@ -102,6 +102,24 @@
             </div>
             <div id="takeover-steps" class="takeover-steps" hidden></div>
             <p class="quick-note">全自动接管开启时会阻止手动切到短信模式或停止 TUN 代理；关闭接管不会自动恢复 USB 模式或停止已有代理。</p>
+            <div class="proxy-sub-block">
+              <div class="card-head">
+                <h3>Clash 订阅</h3>
+                <span id="proxy-sub-state" class="muted">未上报</span>
+              </div>
+              <p id="proxy-sub-summary" class="hint">填写订阅链接后，设备会下载配置并定时自动更新。</p>
+              <form id="proxy-sub-form" class="remote-form">
+                <div class="form-row">
+                  <input id="proxy-sub-url" type="password" autocomplete="off" placeholder="https://example.com/sub?token=..." required>
+                  <input id="proxy-sub-interval" type="number" min="1" max="1440" value="60" aria-label="更新间隔（分钟）" title="更新间隔（分钟）">
+                </div>
+                <div class="button-row">
+                  <button id="proxy-sub-save" class="btn secondary small" type="submit">保存并更新</button>
+                  <button id="proxy-sub-refresh" class="btn ghost small" type="button">立即更新</button>
+                  <button id="proxy-sub-clear" class="btn ghost small" type="button">清除</button>
+                </div>
+              </form>
+            </div>
           </section>
 
           <section class="card device-info-card">

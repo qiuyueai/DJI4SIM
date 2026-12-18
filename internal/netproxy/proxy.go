@@ -18,15 +18,16 @@ import (
 )
 
 type Manager struct {
-	mu         sync.Mutex
-	dir        string
-	configPath string
-	logPath    string
-	cmd        *exec.Cmd
-	waitCh     chan error
-	logFile    *os.File
-	startedAt  time.Time
-	lastError  string
+	mu           sync.Mutex
+	dir          string
+	configPath   string
+	logPath      string
+	cmd          *exec.Cmd
+	waitCh       chan error
+	logFile      *os.File
+	startedAt    time.Time
+	lastError    string
+	subscription *Subscription
 }
 
 type Status struct {
@@ -71,11 +72,13 @@ func NewManager(dir string) *Manager {
 		dir = DefaultDir()
 	}
 	dir = filepath.Clean(dir)
-	return &Manager{
+	m := &Manager{
 		dir:        dir,
 		configPath: filepath.Join(dir, "config.yaml"),
 		logPath:    filepath.Join(dir, "clash.log"),
 	}
+	m.subscription = newSubscription(m, filepath.Join(dir, "subscription.json"), SubscriptionOptions{})
+	return m
 }
 
 func (m *Manager) Directory() string {
@@ -301,6 +304,16 @@ func (m *Manager) SetConfig(data []byte) (Status, error) {
 		return m.statusLocked(), fmt.Errorf("install Clash config: %w", err)
 	}
 	return m.statusLocked(), nil
+}
+
+// Subscription returns the subscription manager bound to this proxy manager.
+func (m *Manager) Subscription() *Subscription {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.subscription == nil {
+		m.subscription = newSubscription(m, filepath.Join(m.dir, "subscription.json"), SubscriptionOptions{})
+	}
+	return m.subscription
 }
 
 func validateClashConfig(data []byte) error {

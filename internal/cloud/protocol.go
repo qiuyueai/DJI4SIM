@@ -7,13 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 const (
 	CommandAutoMode           = "auto_mode"
@@ -37,6 +38,9 @@ const (
 	CommandProxyStatus        = "proxy_status"
 	CommandProxyOn            = "proxy_on"
 	CommandProxyOff           = "proxy_off"
+	CommandProxySubscription  = "proxy_subscription"
+	CommandProxySubRefresh    = "proxy_subscription_refresh"
+	CommandProxySubClear      = "proxy_subscription_clear"
 	CommandWiFiProbe          = "wifi_probe"
 	CommandAutoTakeoverOn     = "auto_takeover_on"
 	CommandAutoTakeoverOff    = "auto_takeover_off"
@@ -82,6 +86,40 @@ func ValidateCommand(kind string, args map[string]any) error {
 		CommandCallAnswer, CommandCallHangup, CommandESIMList,
 		CommandProxyStatus, CommandProxyOn, CommandProxyOff, CommandWiFiProbe,
 		CommandAutoTakeoverOn, CommandAutoTakeoverOff, CommandAutoTakeoverStatus:
+		if len(args) != 0 {
+			return fmt.Errorf("%s does not take arguments", kind)
+		}
+		return nil
+	case CommandProxySubscription:
+		urlValue, err := requiredStringArg(args, "url", 2048)
+		if err != nil {
+			return err
+		}
+		if err := validateSubscriptionURL(urlValue); err != nil {
+			return err
+		}
+		for k := range args {
+			if k == "url" || k == "interval_minutes" || k == "auto_update" {
+				continue
+			}
+			return fmt.Errorf("proxy_subscription unknown argument %q", k)
+		}
+		if _, exists := args["interval_minutes"]; exists {
+			interval, err := intArg(args, "interval_minutes")
+			if err != nil {
+				return err
+			}
+			if interval < 1 || interval > 1440 {
+				return errors.New("interval_minutes must be between 1 and 1440")
+			}
+		}
+		if _, exists := args["auto_update"]; exists {
+			if _, ok := args["auto_update"].(bool); !ok {
+				return errors.New("auto_update must be a boolean")
+			}
+		}
+		return nil
+	case CommandProxySubRefresh, CommandProxySubClear:
 		if len(args) != 0 {
 			return fmt.Errorf("%s does not take arguments", kind)
 		}
@@ -241,6 +279,27 @@ func validateCallNumber(raw string) error {
 	}
 	if !callNumberPattern.MatchString(value) {
 		return errors.New("phone number may contain digits and an optional leading +")
+	}
+	return nil
+}
+
+func validateSubscriptionURL(raw string) error {
+	urlValue := strings.TrimSpace(raw)
+	if urlValue == "" || len(urlValue) > 2048 {
+		return errors.New("url must contain 1-2048 characters")
+	}
+	parsed, err := url.Parse(urlValue)
+	if err != nil {
+		return errors.New("url is not a valid URL")
+	}
+	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+		return errors.New("url must use http or https")
+	}
+	if parsed.Host == "" {
+		return errors.New("url must include a host")
+	}
+	if parsed.User != nil {
+		return errors.New("url must not embed credentials; use a query token")
 	}
 	return nil
 }
